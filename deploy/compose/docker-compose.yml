@@ -1,0 +1,140 @@
+# Leuchtfeuer on a single VM: PostgreSQL + web + worker, optionally the log relay (profile "logs").
+#
+#   sh init-env.sh         # .env with generated secrets (or: cp .env.example .env and set them)
+#   docker compose up -d
+#   curl -fsS http://<host>:8080/api/ready
+#   first login: admin / admin, then a new password (or set LEUCHTFEUER_ADMIN_PASSWORD); do it before
+#   the server is reachable from the internet
+#
+# See README.md in this directory for TLS, backups, upgrades and the log relay.
+name: leuchtfeuer
+
+x-leuchtfeuer: &leuchtfeuer
+  # CI publishes :main (moving, the newest tested commit of main) and :sha-<commit>. Pin a commit in
+  # production, e.g. ghcr.io/fa-krug/leuchtfeuer/app:sha-<commit> or ...app@sha256:<digest>.
+  image: ${LEUCHTFEUER_IMAGE:-ghcr.io/fa-krug/leuchtfeuer/app:main}
+  restart: unless-stopped
+  environment:
+    # Built from POSTGRES_PASSWORD for the bundled db; set DATABASE_URL in .env for another database.
+    DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://leuchtfeuer:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@db:5432/leuchtfeuer}
+    LEUCHTFEUER_SECRET_KEY: ${LEUCHTFEUER_SECRET_KEY:?LEUCHTFEUER_SECRET_KEY must be set in .env}
+    # Optional, for key rotation: the previous secret keys, comma separated.
+    LEUCHTFEUER_PREVIOUS_SECRET_KEYS: ${LEUCHTFEUER_PREVIOUS_SECRET_KEYS:-}
+    # The bootstrap admin user, created when no user exists (default name: admin). Without a password the
+    # first login is admin / admin with a forced change; with one, its password follows this variable.
+    LEUCHTFEUER_ADMIN_USERNAME: ${LEUCHTFEUER_ADMIN_USERNAME:-}
+    LEUCHTFEUER_ADMIN_PASSWORD: ${LEUCHTFEUER_ADMIN_PASSWORD:-}
+    # Optional API token for automation: acts as the bootstrap admin with every scope.
+    LEUCHTFEUER_ADMIN_TOKEN: ${LEUCHTFEUER_ADMIN_TOKEN:-}
+    # Instance settings, also editable in the web UI. Each variable set here (not empty) wins and makes
+    # that setting read-only in the UI; empty ones leave it to the UI, else the built-in default.
+    # The address users and agents reach Leuchtfeuer at (problem links in notifications).
+    LEUCHTFEUER_PUBLIC_URL: ${LEUCHTFEUER_PUBLIC_URL:-}
+    # Email notifications (defaults: port 587, STARTTLS on). Without a host, only webhook subscriptions deliver.
+    LEUCHTFEUER_SMTP_HOST: ${LEUCHTFEUER_SMTP_HOST:-}
+    LEUCHTFEUER_SMTP_PORT: ${LEUCHTFEUER_SMTP_PORT:-}
+    LEUCHTFEUER_SMTP_USERNAME: ${LEUCHTFEUER_SMTP_USERNAME:-}
+    LEUCHTFEUER_SMTP_PASSWORD: ${LEUCHTFEUER_SMTP_PASSWORD:-}
+    LEUCHTFEUER_SMTP_FROM: ${LEUCHTFEUER_SMTP_FROM:-}
+    LEUCHTFEUER_SMTP_STARTTLS: ${LEUCHTFEUER_SMTP_STARTTLS:-}
+    # A problem raised again within this many hours is not delivered again to the same subscription
+    # (default 6, 0: off).
+    LEUCHTFEUER_NOTIFY_COOLDOWN_HOURS: ${LEUCHTFEUER_NOTIFY_COOLDOWN_HOURS:-}
+    # Generated pipelines: a registry prefix their images are pulled through, and an https prefix that
+    # replaces https://github.com in their release downloads (README.md). Empty: the public sources.
+    LEUCHTFEUER_IMAGE_MIRROR: ${LEUCHTFEUER_IMAGE_MIRROR:-}
+    LEUCHTFEUER_DOWNLOAD_MIRROR: ${LEUCHTFEUER_DOWNLOAD_MIRROR:-}
+    # Trust X-Forwarded-* only from your reverse proxy. "*" is fine when the port is bound to 127.0.0.1
+    # (LEUCHTFEUER_HTTP_PORT=127.0.0.1:8080) so that only the proxy on this host can reach the app.
+    LEUCHTFEUER_FORWARDED_ALLOW_IPS: ${LEUCHTFEUER_FORWARDED_ALLOW_IPS:-127.0.0.1}
+    LEUCHTFEUER_WEB_WORKERS: ${LEUCHTFEUER_WEB_WORKERS:-2}
+    LEUCHTFEUER_WORKER_THREADS: ${LEUCHTFEUER_WORKER_THREADS:-4}
+    LEUCHTFEUER_LOG_LEVEL: ${LEUCHTFEUER_LOG_LEVEL:-info}
+  depends_on:
+    db:
+      condition: service_healthy
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: 20m
+      max-file: "5"
+
+services:
+  db:
+    image: postgres:17.10
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: leuchtfeuer
+      POSTGRES_USER: leuchtfeuer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "leuchtfeuer", "-d", "leuchtfeuer"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    shm_size: 256m
+    security_opt:
+      - no-new-privileges:true
+    # Not published on the host. Use `docker compose exec db psql -U leuchtfeuer` for access.
+
+  web:
+    <<: *leuchtfeuer
+    command: ["web"]
+    ports:
+      - "${LEUCHTFEUER_HTTP_PORT:-8080}:8000"
+
+  worker:
+    <<: *leuchtfeuer
+    command: ["worker"]
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-m", "app", "healthcheck", "--worker"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Optional (COMPOSE_PROFILES=logs): relays error lines of the containers on an Arcane-managed Docker host
+  # to Leuchtfeuer's OTLP endpoint, where they become "bug" notifications. The CLI image, nothing else.
+  logs:
+    image: ${LEUCHTFEUER_CLI_IMAGE:-ghcr.io/fa-krug/leuchtfeuer/cli:main}
+    profiles: ["logs"]
+    restart: unless-stopped
+    command: ["logs", "arcane"]
+    environment:
+      ARCANE_URL: ${ARCANE_URL:-}
+      # An Arcane API key with only the container list and container logs permissions.
+      ARCANE_API_KEY: ${ARCANE_API_KEY:-}
+      ARCANE_ENVIRONMENT: ${ARCANE_ENVIRONMENT:-0}
+      LEUCHTFEUER_URL: http://web:8000
+      # An ingest token (lfi_...), created by an admin.
+      LEUCHTFEUER_INGEST_TOKEN: ${LEUCHTFEUER_INGEST_TOKEN:-}
+      # Optional: outbound proxy for the relay's connection to Arcane.
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-db,web,localhost,127.0.0.1}
+    depends_on:
+      - web
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  db-data:

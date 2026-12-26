@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/fa-krug/leuchtfeuer/main/contracts/leuchtfeuer-config.schema.json",
+  "title": ".leuchtfeuer.yml",
+  "description": "Per-repository configuration for the Leuchtfeuer CLI. Policy (gates, thresholds, severity mapping) lives on the server; this file only says what to scan and where reports are.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "version": {"const": 1, "description": "Schema version."},
+    "server": {"type": "string", "format": "uri", "description": "Leuchtfeuer URL. LEUCHTFEUER_URL overrides it."},
+    "tools": {
+      "type": "object",
+      "description": "Tool id from the tool catalog to settings. Tools not listed fall back to the server profile.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {"type": "boolean"},
+          "args": {"type": "array", "items": {"type": "string"}, "description": "Extra arguments appended to the pinned command line."},
+          "config": {"type": "string", "description": "Path to a tool config file inside the repo."},
+          "paths": {"type": "array", "items": {"type": "string"}, "description": "Limit this tool to these paths."}
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include": {"type": "array", "items": {"type": "string"}, "default": ["."]},
+        "exclude": {"type": "array", "items": {"type": "string"}, "description": "Glob patterns (doublestar) excluded from every tool and from upload."},
+        "include_generated": {"type": "boolean", "default": false, "description": "Keep code-quality results in generated files: lockfiles, ORM migration snapshots, minified files, source maps, files with a generator header (\"Code generated ... DO NOT EDIT\", \"@generated\") and files marked linguist-generated or linguist-vendored in .gitattributes. Secrets, dependency, license and container results are always kept."}
+      }
+    },
+    "ignore": {
+      "type": "array",
+      "description": "Repository-level suppressions. A reason is mandatory; every suppression is shown in the finding list and the audit log.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "reason"],
+        "properties": {
+          "rule": {"type": "string", "description": "<tool>:<rule id>, wildcards allowed, e.g. ruff:S101 or opengrep:*"},
+          "paths": {"type": "array", "items": {"type": "string"}},
+          "reason": {"type": "string", "minLength": 3}
+        }
+      }
+    },
+    "reports": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "junit": {"type": "array", "items": {"type": "string"}, "description": "Glob patterns for JUnit XML files."},
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["format", "path"],
+            "properties": {
+              "format": {"enum": ["cobertura", "lcov", "go"]},
+              "path": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "sarif_import": {
+      "type": "array",
+      "description": "SARIF 2.1.0 files produced by tools outside the catalog.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "path"],
+        "properties": {
+          "tool": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+          "path": {"type": "string"},
+          "category": {"enum": ["sast", "lint", "typecheck", "secrets", "sca", "iac", "license", "complexity", "import"]}
+        }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "full_history": {"type": "boolean", "description": "Scan the full Git history (used on onboarding). Default: only the diff against the target branch."}
+      }
+    },
+    "sbom": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean", "default": true, "description": "Upload an SBOM of the source tree on default-branch scans."}
+      }
+    },
+    "dast": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target"],
+      "description": "Dynamic test of a running staging deployment. With a target, the generated pipeline runs `leuchtfeuer dast run` on its daily schedule (DAST image) and uploads the results: advisory, never a gate. Secrets never go here: name the CI variables that hold them (LF_DAST_*; the generated GitHub job passes every LF_DAST_* variable of its environment to the DAST container).",
+      "properties": {
+        "target": {"type": "string", "pattern": "^https?://[^\\s/?#@]+(/[^\\s?#]*)?$", "description": "Base URL of the staging deployment (http or https), e.g. https://staging.example.com."},
+        "modes": {"type": "array", "items": {"enum": ["passive", "active"]}, "uniqueItems": true, "default": ["passive"], "description": "passive: spider and passive checks; active: also attacks (never on production)."},
+        "production": {"type": "boolean", "default": false, "description": "The target is a production system: active mode is refused."},
+        "include": {"type": "array", "items": {"type": "string"}, "description": "Path globs below the target's path to test (default: everything)."},
+        "exclude": {"type": "array", "items": {"type": "string"}, "description": "Path globs never requested (e.g. /logout)."},
+        "openapi": {"type": "string", "description": "The API description: a path on the target (/openapi.json) or a file in the repository."},
+        "allow_hosts": {"type": "array", "items": {"type": "string"}, "description": "Host names the run may reach on a private address."},
+        "allow_ranges": {"type": "array", "items": {"type": "string"}, "description": "Private address ranges (CIDR) the run may reach."},
+        "rate_per_second": {"type": "number", "exclusiveMinimum": 0, "maximum": 200, "default": 10},
+        "max_minutes": {"type": "integer", "minimum": 1, "maximum": 360, "default": 60},
+        "logged_in_path": {"type": "string", "description": "A path that answers 2xx only with a session (checks that the logins work)."},
+        "logout_path": {"type": "string", "description": "Never requested by the scanners."},
+        "scans": {"type": "array", "items": {"enum": ["zap", "nuclei", "authcheck"]}, "uniqueItems": true, "description": "What runs (default: all three)."},
+        "identities": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Test users of the target, for authenticated scans and the authentication checks.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "method"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}$"},
+              "method": {"enum": ["bearer", "header", "basic", "form"]},
+              "token_env": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+              "header": {"type": "string", "description": "Header name (method header)."},
+              "value_env": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+              "username": {"type": "string", "description": "A user name that is no secret (basic, form)."},
+              "username_env": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+              "password_env": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+              "url": {"type": "string", "description": "Form login: the login URL (a path on the target)."},
+              "username_field": {"type": "string"},
+              "password_field": {"type": "string"},
+              "extra_fields": {"type": "object", "additionalProperties": {"type": "string"}},
+              "totp_seed_env": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}
+            }
+          }
+        }
+      }
+    },
+    "wait": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout_seconds": {"type": "integer", "minimum": 0, "default": 300}
+      }
+    }
+  }
+}

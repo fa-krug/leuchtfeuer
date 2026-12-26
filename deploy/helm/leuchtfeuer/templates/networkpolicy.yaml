@@ -1,0 +1,100 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $name := include "leuchtfeuer.name" . }}
+{{- $dnsEgress := dict "ports" (list (dict "port" 53 "protocol" "UDP") (dict "port" 53 "protocol" "TCP") (dict "port" 5353 "protocol" "UDP") (dict "port" 5353 "protocol" "TCP")) }}
+{{- $pgEgress := list }}
+{{- if .Values.postgresql.enabled }}
+{{- $pgEgress = list (dict "to" (list (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" $name "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/component" "postgresql")))) "ports" (list (dict "port" 5432 "protocol" "TCP"))) }}
+{{- end }}
+# Web: reachable on its HTTP port (API, OTLP endpoint, login); egress to DNS, PostgreSQL and the
+# notification targets (webhooks, SMTP).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "leuchtfeuer.fullname" . }}-web
+  labels:
+    {{- include "leuchtfeuer.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "leuchtfeuer.componentSelectorLabels" (dict "ctx" . "component" "web") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- with .Values.networkPolicy.webIngressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  egress:
+    {{- toYaml (concat (list $dnsEgress) $pgEgress .Values.networkPolicy.databaseEgress .Values.networkPolicy.notificationEgress .Values.networkPolicy.webExtraEgress) | nindent 4 }}
+---
+# Worker: no ingress; egress to DNS, PostgreSQL and the notification targets (webhooks, SMTP).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "leuchtfeuer.fullname" . }}-worker
+  labels:
+    {{- include "leuchtfeuer.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "leuchtfeuer.componentSelectorLabels" (dict "ctx" . "component" "worker") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    {{- toYaml (concat (list $dnsEgress) $pgEgress .Values.networkPolicy.databaseEgress .Values.networkPolicy.notificationEgress .Values.networkPolicy.workerExtraEgress) | nindent 4 }}
+---
+# Migrate: no ingress; egress to DNS and PostgreSQL only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "leuchtfeuer.fullname" . }}-migrate
+  labels:
+    {{- include "leuchtfeuer.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "leuchtfeuer.componentSelectorLabels" (dict "ctx" . "component" "migrate") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    {{- toYaml (concat (list $dnsEgress) $pgEgress .Values.networkPolicy.databaseEgress) | nindent 4 }}
+{{- if .Values.postgresql.enabled }}
+---
+# Bundled PostgreSQL: only reachable from this release's Leuchtfeuer pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "leuchtfeuer.postgresql.fullname" . }}
+  labels:
+    {{- include "leuchtfeuer.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "leuchtfeuer.componentSelectorLabels" (dict "ctx" . "component" "postgresql") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [{{ $name | quote }}]
+              - key: app.kubernetes.io/instance
+                operator: In
+                values: [{{ .Release.Name | quote }}]
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [web, worker, migrate]
+      ports:
+        - port: postgresql
+          protocol: TCP
+  egress:
+    {{- toYaml (list $dnsEgress) | nindent 4 }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Problems: {{ project.name }}{% endblock %}
+{% block content %}
+{% include "_project_head.html" %}
+
+<section class="block" id="problems">
+  <div class="block-head">
+    <h2>Open problems</h2>
+    <a href="/inbox?project={{ project.id }}">Open in the inbox</a>
+  </div>
+  <p class="hint">Newest first. The inbox closes several at once and shows closed ones too.</p>
+  {% if events.items %}
+  {% with events_list=events.items %}{% include "_events.html" %}{% endwith %}
+  <nav class="pager" aria-label="Problem pages">
+    {% if prev_url %}<a href="{{ prev_url }}">Previous</a>{% endif %}
+    {% if shown %}<span class="muted pager-range">{{ shown[0] }}–{{ shown[1] }} of {{ events.total }}</span>{% endif %}
+    {% if next_url %}<a href="{{ next_url }}">Next</a>{% endif %}
+  </nav>
+  {% else %}
+  <p class="empty">Nothing open.</p>
+  {% endif %}
+</section>
+{% endblock %}

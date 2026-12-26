@@ -1,0 +1,145 @@
+# Leuchtfeuer starter rules for JavaScript and TypeScript. SPDX-License-Identifier: LicenseRef-Proprietary
+# Copyright (c) 2026 Sascha Krug. See LICENSE in this directory.
+rules:
+  - id: leuchtfeuer.js.eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      eval(), new Function() and strings built for setTimeout/setInterval execute arbitrary
+      code. Parse data with JSON.parse(), use a lookup table, or pass the timer a function.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($X)
+              - pattern: new Function(..., $X)
+          - pattern-not: eval("...")
+          - pattern-not: new Function("...")
+      # A timer runs a string argument as code, but nearly every argument is a callback
+      # (setTimeout(done), setTimeout(this.tick, 10)), and a variable cannot be told apart from one.
+      # Only an argument that is itself a built string is flagged. The strings are written into the
+      # call: a metavariable-pattern on the argument also matches strings inside a callback's body.
+      - pattern: 'setTimeout("..." + $Y, ...)'
+      - pattern: 'setTimeout($Y + "...", ...)'
+      - pattern: 'setTimeout($Y + "..." + $Z, ...)'
+      - pattern: 'setTimeout(`...${$Y}...`, ...)'
+      - pattern: 'setInterval("..." + $Y, ...)'
+      - pattern: 'setInterval($Y + "...", ...)'
+      - pattern: 'setInterval($Y + "..." + $Z, ...)'
+      - pattern: 'setInterval(`...${$Y}...`, ...)'
+      - pattern: '$W.setTimeout("..." + $Y, ...)'
+      - pattern: '$W.setTimeout($Y + "...", ...)'
+      - pattern: '$W.setTimeout($Y + "..." + $Z, ...)'
+      - pattern: '$W.setTimeout(`...${$Y}...`, ...)'
+      - pattern: '$W.setInterval("..." + $Y, ...)'
+      - pattern: '$W.setInterval($Y + "...", ...)'
+      - pattern: '$W.setInterval($Y + "..." + $Z, ...)'
+      - pattern: '$W.setInterval(`...${$Y}...`, ...)'
+    metadata:
+      cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      confidence: LOW
+      security-severity: "8.1"
+
+  - id: leuchtfeuer.js.inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Assigning non-constant HTML to innerHTML/outerHTML or calling document.write() enables
+      cross-site scripting. Use textContent, DOM APIs or a sanitizer (DOMPurify).
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+          - pattern: $EL.insertAdjacentHTML($POS, $X)
+          - pattern: document.write($X)
+          - pattern: document.writeln($X)
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.outerHTML = "..."
+      - pattern-not: $EL.insertAdjacentHTML($POS, "...")
+      - pattern-not: document.write("...")
+      - pattern-not: document.writeln("...")
+    metadata:
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "6.1"
+
+  - id: leuchtfeuer.js.child-process-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A shell command is built from variable data. child_process.exec()/execSync() run through
+      the shell; use execFile()/spawn() with an argument array instead.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $CP = require('child_process')
+              ...
+          - pattern-inside: |
+              import $CP from 'child_process'
+              ...
+          - pattern-inside: |
+              import * as $CP from 'child_process'
+              ...
+          - pattern-inside: |
+              $CP = require('node:child_process')
+              ...
+          - pattern-inside: |
+              import $CP from 'node:child_process'
+              ...
+          - pattern-inside: |
+              import * as $CP from 'node:child_process'
+              ...
+      - pattern-either:
+          - pattern: $CP.$EXEC("..." + $X, ...)
+          - pattern: $CP.$EXEC(`...${$X}...`, ...)
+          - pattern: $CP.$EXEC($X + "...", ...)
+          - pattern: |
+              $CP.spawn($CMD, $ARGS, {..., shell: true, ...})
+      - metavariable-regex:
+          metavariable: $EXEC
+          regex: ^(exec|execSync)$
+    metadata:
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "8.8"
+
+  - id: leuchtfeuer.js.weak-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      MD5 and SHA-1 are broken for security purposes. Use SHA-256 or better; for passwords use
+      scrypt/argon2.
+    pattern-either:
+      - pattern: $CRYPTO.createHash("md5")
+      - pattern: $CRYPTO.createHash("sha1")
+      - pattern: $CRYPTO.createHash('md5')
+      - pattern: $CRYPTO.createHash('sha1')
+    metadata:
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+
+  - id: leuchtfeuer.js.tls-reject-unauthorized
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is disabled. Configure the CA (ca option or
+      NODE_EXTRA_CA_CERTS) instead of rejectUnauthorized: false.
+    pattern-either:
+      - pattern: |
+          {..., rejectUnauthorized: false, ...}
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
+    metadata:
+      cwe: ["CWE-295: Improper Certificate Validation"]
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"

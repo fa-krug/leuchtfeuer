@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block content %}
+{% include "_project_head.html" %}
+
+{% if not repositories %}
+<section class="empty-state project-start" id="repositories">
+  <h2>No repository yet</h2>
+  {% if maintainer %}
+  <p>Add an existing repository: Leuchtfeuer gives you its CI file and token. Grades, problems and findings appear after its first pipeline.</p>
+  <p><a class="btn" href="/projects/{{ project.id }}/repositories/new">Add a repository</a></p>
+  <p class="hint">Or, in a clone with the CLI logged in: <code>{{ init_hint }}</code></p>
+  {% else %}
+  <p>A maintainer of the project adds its repositories. Grades, problems and findings appear after their first pipeline.</p>
+  {% endif %}
+</section>
+{% if events.items %}
+<section class="block" id="problems">
+  <div class="block-head">
+    <h2>Open problems</h2>
+    <a href="/projects/{{ project.id }}/problems">All open problems ({{ events.total }})</a>
+  </div>
+  {% with events_list=events.items %}{% include "_events.html" %}{% endwith %}
+</section>
+{% endif %}
+{% else %}
+
+{% if project.last_gate_status %}
+{{ m.grades(project.kpis) }}
+{% endif %}
+
+<section class="block" id="repositories">
+  <div class="block-head"><h2>Repositories</h2></div>
+  <table class="list">
+    <thead><tr><th>Path</th><th>Provider</th><th>Default branch</th><th>Last scan</th><th>Gate</th></tr></thead>
+    <tbody>
+    {% for r in repositories %}
+    <tr>
+      <td data-label="Path"><a href="/repositories/{{ r.id }}">{{ r.path }}</a></td>
+      <td data-label="Provider">{{ "GitHub" if r.provider_kind == "github" else "GitLab" }}</td>
+      <td data-label="Default branch"><code>{{ r.default_branch }}</code></td>
+      {% if r.last_scan %}
+      <td data-label="Last scan">{{ m.time(r.last_scan.created_at) }} <span class="muted">{{ r.last_scan.branch }}</span></td>
+      <td data-label="Gate">{{ m.gate(r.last_scan.gate_status) }}</td>
+      {% else %}
+      <td data-label="Last scan" colspan="2"><span class="muted">Waiting for the first scan.</span> <a href="/repositories/{{ r.id }}#setup">How to set it up</a></td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="block" id="problems">
+  <div class="block-head">
+    <h2>Newest open problems</h2>
+    {% if events.total %}<a href="/projects/{{ project.id }}/problems">All open problems ({{ events.total }})</a>{% endif %}
+  </div>
+  {% if events.items %}
+  {% with events_list=events.items %}{% include "_events.html" %}{% endwith %}
+  {% else %}
+  <p class="empty">Nothing open.</p>
+  {% endif %}
+</section>
+
+<section class="block" id="findings">
+  <div class="block-head">
+    <h2>New findings</h2>
+    <a href="/projects/{{ project.id }}/findings">{{ "Browse findings" if new_findings else "All findings" }}</a>
+  </div>
+  {% if new_findings %}
+  <ul class="sev-counts">
+    {% for sev, n in severity_counts.items() if n %}
+    <li><a href="/projects/{{ project.id }}/findings?severity={{ sev }}"><strong>{{ n }}</strong> {{ m.severity(sev) }}</a></li>
+    {% endfor %}
+  </ul>
+  <p class="hint">Not legacy and not fixed, on the default branches. The findings tab shows legacy findings under Show: All.</p>
+  {% else %}
+  <p class="empty">No new findings.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

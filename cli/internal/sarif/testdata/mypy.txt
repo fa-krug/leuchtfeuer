@@ -1,0 +1,4 @@
+app.py:6:14: error: Incompatible types in assignment (expression has type "str", variable has type "int")  [assignment]
+app.py:6:14: note: See https://mypy.rtfd.io/en/stable/_refs.html#code-assignment for more info
+lib/x.py:3: error: Name "foo" is not defined  [name-defined]
+Found 2 errors in 2 files (checked 3 source files)

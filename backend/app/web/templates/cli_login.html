@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Allow the CLI{% endblock %}
+{% block content %}
+<div class="narrow">
+  <h1>Allow the Leuchtfeuer CLI on {{ name }} to act as {{ me.username }}?</h1>
+  <p>The CLI gets a personal token named <code>{{ name }}</code> with your access{% if me.is_admin %}, including admin actions{% endif %}. You can revoke it on your <a href="/profile#tokens">profile page</a>.</p>
+  <p class="hint">Only allow it if you just ran <code>leuchtfeuer login</code> on that machine.</p>
+  <form method="post" action="/cli/login" class="row wrap-row">
+    {{ m.csrf(csrf) }}
+    <input type="hidden" name="redirect_uri" value="{{ redirect_uri }}">
+    <input type="hidden" name="state" value="{{ state }}">
+    <input type="hidden" name="code_challenge" value="{{ code_challenge }}">
+    <input type="hidden" name="name" value="{{ name }}">
+    <button class="btn" type="submit" name="decision" value="allow">Allow</button>
+    <button class="btn secondary" type="submit" name="decision" value="deny">Deny</button>
+  </form>
+</div>
+{% endblock %}

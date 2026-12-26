@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Inbox{% endblock %}
+{% block content %}
+{% set noun = "problem" if events.total == 1 else "problems" %}
+<div class="page-head">
+  <h1>Inbox</h1>
+  <span class="muted">{% if state == "all" %}{{ events.total }} {{ "event" if events.total == 1 else "events" }}{% else %}{{ events.total }} {{ states[state] | lower }} {{ noun }}{% endif %}</span>
+</div>
+<form method="get" action="/inbox" class="filters">
+  <div class="field inline">
+    <label for="i-state">State</label>
+    <select id="i-state" name="state">
+      {% for key, name in states.items() %}<option value="{{ key }}" {% if key == state %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field inline">
+    <label for="i-project">Project</label>
+    <select id="i-project" name="project">
+      <option value="">All</option>
+      {% for pid, name in projects %}<option value="{{ pid }}" {% if pid == project_id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field inline">
+    <label for="i-type">Type</label>
+    <select id="i-type" name="type">
+      <option value="">All</option>
+      {% for t in event_types %}<option value="{{ t }}" {% if t == type %}selected{% endif %}>{{ t | label }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="btn secondary" type="submit">Filter</button>
+</form>
+{% if events.items %}
+<form method="post" action="/inbox/state" id="bulk" class="bulk">
+  {{ m.csrf(csrf) }}
+  <input type="hidden" name="back" value="{{ here }}">
+  <label class="check bulk-all" hidden><input type="checkbox" data-select-all="problem_ids"> Select all</label>
+  <span class="bulk-label">Ticked problems:</span>
+  <button class="btn small" type="submit" name="state" value="fixed">Mark fixed</button>
+  <button class="btn small secondary" type="submit" name="state" value="dismissed">Dismiss</button>
+  {% if state != "open" %}<button class="btn small secondary" type="submit" name="state" value="open">Reopen</button>{% endif %}
+</form>
+{% with events_list=events.items, selectable=True %}{% include "_events.html" %}{% endwith %}
+<nav class="pager" aria-label="Inbox pages">
+  {% if prev_url %}<a href="{{ prev_url }}">Previous</a>{% endif %}
+  {% if next_url %}<a href="{{ next_url }}">Next</a>{% endif %}
+</nav>
+{% else %}
+<p class="empty">{% if state == "open" %}Nothing open{% else %}Nothing here{% endif %}{% if project_id or type %} for this filter{% endif %}.{% if state == "open" %} <a href="/inbox?state=closed">Closed problems</a>{% endif %}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,21 @@
+apiVersion: v2
+name: leuchtfeuer
+description: Self-hosted code quality and security platform (web, worker, migrations, optional PostgreSQL)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/fa-krug/leuchtfeuer
+sources:
+  - https://github.com/fa-krug/leuchtfeuer
+keywords:
+  - code-quality
+  - security
+  - sarif
+  - sbom
+  - openshift
+maintainers:
+  - name: Leuchtfeuer maintainers
+    url: https://github.com/fa-krug/leuchtfeuer
+annotations:
+  artifacthub.io/license: LicenseRef-Proprietary

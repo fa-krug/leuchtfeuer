@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+{{ m.admin_tabs(tab) }}
+<section class="block">
+  <div class="block-head"><h2>Instance settings</h2></div>
+  <p class="hint">A setting with its environment variable set is read-only here. Links in notifications use <code>{{ settings.effective_public_url }}</code>.</p>
+  <form method="post" action="/admin/settings" class="stack settings">
+    {{ m.csrf(csrf) }}
+    {% for key, name, kind, help in fields %}
+    {% set item = settings[key] %}
+    {% set env = item.source == "env" %}
+    <div class="field">
+      {% if kind == "bool" %}
+      <label class="check"><input type="checkbox" name="{{ key }}" value="true" {% if item.value %}checked{% endif %} {% if env %}disabled{% endif %} aria-describedby="h-{{ key }}"> {{ name }}</label>
+      {% else %}
+      <label for="s-{{ key }}">{{ name }}</label>
+      {% if kind == "secret" %}
+      <input id="s-{{ key }}" name="{{ key }}" type="password" autocomplete="new-password" maxlength="1000" {% if env %}disabled{% endif %} placeholder="{{ 'set' if item.set else 'not set' }}" aria-describedby="h-{{ key }}">
+      {% elif kind == "number" %}
+      <input id="s-{{ key }}" name="{{ key }}" type="number" step="any" min="0" value="{{ item.value }}" {% if env %}disabled{% endif %} aria-describedby="h-{{ key }}">
+      {% else %}
+      <input id="s-{{ key }}" name="{{ key }}" value="{{ item.value }}" maxlength="500" {% if env %}disabled{% endif %} aria-describedby="h-{{ key }}">
+      {% endif %}
+      {% endif %}
+      <p class="hint" id="h-{{ key }}">
+        {% if env %}<span class="tag muted">set by {{ item.env }}</span>{% endif %}
+        {% if kind == "secret" %}{{ "Set." if item.set else "Not set." }}{% endif %}
+        {{ help }}
+      </p>
+      {% if kind == "secret" and item.set and not env %}
+      <label class="check"><input type="checkbox" name="clear_{{ key }}" value="true"> Remove the stored password</label>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div><button class="btn" type="submit">Save settings</button></div>
+  </form>
+</section>
+<section class="block" id="mail">
+  <h2>Test mail</h2>
+  <p class="hint">Sends a mail through the saved SMTP settings.</p>
+  <form method="post" action="/admin/settings/test-mail" class="row wrap-row">
+    {{ m.csrf(csrf) }}
+    <div class="field inline"><label for="mail-to">To</label><input id="mail-to" name="to" type="email" required maxlength="320" value="{{ me.email or '' }}"></div>
+    <button class="btn secondary" type="submit">Send test mail</button>
+  </form>
+</section>
+{% endblock %}

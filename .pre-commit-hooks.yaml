@@ -1,0 +1,35 @@
+# Leuchtfeuer hooks for the pre-commit framework (https://pre-commit.com).
+#
+# They call the Leuchtfeuer CLI, which must be on PATH: download it from your server
+# (<LEUCHTFEUER_URL>/api/v1/downloads/cli/<os>/<arch>) so it matches the server version, plus
+# gitleaks and whichever other bundle tools you use. The bundle (which tools run before a commit)
+# is `precommit` in contracts/tool-catalog.json; see docs/user-guide.md, "Checks before commit".
+#
+#   repos:
+#     - repo: https://github.com/fa-krug/leuchtfeuer
+#       rev: <commit SHA>   # pin exactly
+#       hooks:
+#         - id: leuchtfeuer
+#
+# Both hooks judge only the staged changes (the framework stashes unstaged ones) and report
+# findings on changed lines only, so legacy findings never block a commit.
+- id: leuchtfeuer
+  name: Leuchtfeuer pre-commit bundle
+  description: Gitleaks on the staged diff plus Bandit, Ruff, ESLint, Biome, Stylelint, SwiftLint, ShellCheck and Hadolint on the staged files (when installed and enabled); offline, nothing is uploaded.
+  entry: leuchtfeuer precommit
+  language: unsupported
+  pass_filenames: false
+  always_run: true
+  require_serial: true
+  stages: [pre-commit]
+  minimum_pre_commit_version: "4.4.0"
+- id: leuchtfeuer-secrets
+  name: Leuchtfeuer secrets (Gitleaks)
+  description: Only the secret scan of the bundle (Gitleaks on the staged diff, masked output).
+  entry: leuchtfeuer precommit --tools gitleaks
+  language: unsupported
+  pass_filenames: false
+  always_run: true
+  require_serial: true
+  stages: [pre-commit]
+  minimum_pre_commit_version: "4.4.0"

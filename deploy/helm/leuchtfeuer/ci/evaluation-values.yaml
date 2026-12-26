@@ -1,0 +1,9 @@
+# Used by CI: evaluation setup with the bundled PostgreSQL and the chart's own Secret, no admin password
+# and no admin token (the first login is admin / admin).
+postgresql:
+  enabled: true
+  auth:
+    password: ci-only-not-a-real-password
+secretKey: ci-only-not-a-real-secret-0123456789abcdef
+networkPolicy:
+  enabled: true

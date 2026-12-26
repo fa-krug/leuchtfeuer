@@ -1,0 +1,18 @@
+{{- range $component := list "web" "worker" }}
+{{- $cfg := index $.Values $component }}
+{{- if and $cfg.podDisruptionBudget.enabled (gt (int $cfg.replicaCount) 0) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "leuchtfeuer.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "leuchtfeuer.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  maxUnavailable: {{ $cfg.podDisruptionBudget.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "leuchtfeuer.componentSelectorLabels" (dict "ctx" $ "component" $component) | nindent 6 }}
+{{- end }}
+{{- end }}

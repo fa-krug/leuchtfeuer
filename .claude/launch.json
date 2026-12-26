@@ -1,0 +1,16 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "leuchtfeuer-web",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "DATABASE_URL=postgresql://leuchtfeuer:leuchtfeuer@127.0.0.1:55432/leuchtfeuer",
+        "LEUCHTFEUER_SECRET_KEY=local-preview-only-not-a-secret",
+        "LEUCHTFEUER_PORT=8765",
+        "backend/.venv/bin/python", "-m", "app", "web"
+      ],
+      "port": 8765
+    }
+  ]
+}

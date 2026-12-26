@@ -1,0 +1,565 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Leuchtfeuer dependency automation. Everything is pinned exactly; scanner tools are updated as one group so the catalog versions and the pipeline step images stay consistent.",
+  "extends": [
+    "config:recommended",
+    ":semanticCommitsDisabled",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests",
+    ":pinAllExceptPeerDependencies"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "before 7am on monday"
+  ],
+  "prConcurrentLimit": 10,
+  "labels": [
+    "dependencies"
+  ],
+  "rangeStrategy": "pin",
+  "postUpdateOptions": [
+    "gomodTidy",
+    "gomodUpdateImportPaths"
+  ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 7am on the first day of the month"
+    ]
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": [
+      "security"
+    ],
+    "schedule": [
+      "at any time"
+    ]
+  },
+  "osvVulnerabilityAlerts": true,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versions annotated with '# renovate: datasource=... depName=...' above ARG/ENV lines in Dockerfiles and above variables in CI files and Makefiles",
+      "managerFilePatterns": [
+        "/(^|/)Dockerfile[^/]*$/",
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/",
+        "/(^|/)Makefile$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>[a-z-]+?)\\s+depName=(?<depName>[^\\s]+?)(?:\\s+versioning=(?<versioning>[^\\s]+?))?(?:\\s+extractVersion=(?<extractVersion>[^\\s]+?))?\\s*\\n\\s*(?:ARG\\s+|ENV\\s+|export\\s+)?[A-Za-z0-9_]+(?:\\s*[:?]?=|:)\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}",
+      "extractVersionTemplate": "{{#if extractVersion}}{{{extractVersion}}}{{else}}^(?<version>.+)${{/if}}"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: opengrep",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"opengrep\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "opengrep/opengrep",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: bandit",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"bandit\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "pypi",
+      "depNameTemplate": "bandit"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: gosec",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"gosec\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "securego/gosec",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: mobsfscan",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"mobsfscan\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "pypi",
+      "depNameTemplate": "mobsfscan"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: ruff",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"ruff\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "pypi",
+      "depNameTemplate": "ruff"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: eslint",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"eslint\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "eslint"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: biome",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"biome\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "@biomejs/biome"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: golangci-lint",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"golangci-lint\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "golangci/golangci-lint",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: swiftlint",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"swiftlint\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "realm/SwiftLint",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: stylelint",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"stylelint\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "stylelint"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: mypy",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"mypy\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "pypi",
+      "depNameTemplate": "mypy"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: pyright",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"pyright\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "pyright"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: tsc",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"tsc\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "typescript"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: gitleaks",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"gitleaks\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "gitleaks/gitleaks",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: grype",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"grype\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "anchore/grype",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: grype-image",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"grype-image\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "anchore/grype",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: syft",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"syft\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "anchore/syft",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: osv-scanner",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"osv-scanner\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "google/osv-scanner",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: checkov",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"checkov\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "pypi",
+      "depNameTemplate": "checkov"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: hadolint",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"hadolint\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "hadolint/hadolint",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: shellcheck",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"shellcheck\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "koalaman/shellcheck",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: lizard",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"lizard\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "pypi",
+      "depNameTemplate": "lizard"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: jscpd",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"jscpd\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "jscpd"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: zap (the version of the DAST image's base image zaproxy/zap-stable)",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"zap\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "zaproxy/zap-stable"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: nuclei (the DAST image's Nuclei release)",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"id\": \"nuclei\"[^\\n]*?\"version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "projectdiscovery/nuclei",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: dast.nuclei.templates_version (the DAST image's Nuclei templates)",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"templates_version\": \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "projectdiscovery/nuclei-templates"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: public images of the generated pipeline steps (tools[].ci.image, pipeline.upload_image)",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"(?:image|upload_image)\": \"(?<depName>[^\":@]+):(?<currentValue>[^\"@]+)\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "tool-catalog.json: GitHub Actions of the generated workflows, pinned by commit (pipeline.github_actions: '<action>@<sha> # <version>')",
+      "managerFilePatterns": [
+        "/^contracts/tool-catalog\\.json$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>[\\w.-]+/[\\w.-]+)(?:/[\\w./-]+)?@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v[^\"\\s]+)\""
+      ],
+      "datasourceTemplate": "github-tags"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Base images stay on their line (Python 3.12, PostgreSQL 17, Ubuntu 24.04)",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "python"
+      ],
+      "allowedVersions": "/^3\\.12(\\.|-|$)/"
+    },
+    {
+      "description": "PostgreSQL major upgrades need dump/restore; never propose them automatically",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "postgres",
+        "/postgresql/"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ubuntu"
+      ],
+      "allowedVersions": "/^24\\.04/"
+    },
+    {
+      "description": "Go toolchain image: build stage only",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "golang"
+      ],
+      "groupName": "go toolchain"
+    },
+    {
+      "description": "Scanner tools: catalog versions, pipeline step images and the app image's downloads in one MR",
+      "matchFileNames": [
+        "contracts/tool-catalog.json",
+        "images/app/Dockerfile"
+      ],
+      "matchDepNames": [
+        "opengrep/opengrep",
+        "bandit",
+        "securego/gosec",
+        "mobsfscan",
+        "ruff",
+        "eslint",
+        "@biomejs/biome",
+        "golangci/golangci-lint",
+        "realm/SwiftLint",
+        "ghcr.io/realm/swiftlint",
+        "stylelint",
+        "mypy",
+        "pyright",
+        "typescript",
+        "gitleaks/gitleaks",
+        "anchore/grype",
+        "anchore/syft",
+        "github.com/anchore/grype",
+        "github.com/anchore/syft",
+        "google/osv-scanner",
+        "checkov",
+        "hadolint/hadolint",
+        "koalaman/shellcheck",
+        "lizard",
+        "jscpd",
+        "@microsoft/eslint-formatter-sarif"
+      ],
+      "groupName": "scanner tools",
+      "groupSlug": "scanner-tools",
+      "labels": [
+        "dependencies",
+        "scanner-tools"
+      ]
+    },
+    {
+      "description": "DAST tools: ZAP (base image of images/dast), Nuclei and its templates move with the catalog in one MR. Renovate cannot recompute the checksums in images/dast/Dockerfile: update NUCLEI_SHA256_* and NUCLEI_TEMPLATES_SHA256 in the MR (its image build fails until then)",
+      "matchFileNames": [
+        "contracts/tool-catalog.json",
+        "images/dast/Dockerfile"
+      ],
+      "matchDepNames": [
+        "zaproxy/zap-stable",
+        "projectdiscovery/nuclei",
+        "projectdiscovery/nuclei-templates"
+      ],
+      "groupName": "dast tools",
+      "groupSlug": "dast-tools",
+      "labels": [
+        "dependencies",
+        "dast-tools"
+      ]
+    },
+    {
+      "description": "Ruff is both a backend dependency (fix MRs) and a catalog tool: keep them in one MR",
+      "matchPackageNames": [
+        "ruff"
+      ],
+      "groupName": "scanner tools",
+      "groupSlug": "scanner-tools"
+    },
+    {
+      "description": "FastAPI and the database stack are pinned exactly; review release notes manually",
+      "matchPackageNames": [
+        "fastapi",
+        "pydantic",
+        "sqlalchemy",
+        "alembic"
+      ],
+      "matchManagers": [
+        "pep621"
+      ],
+      "groupName": "backend core"
+    },
+    {
+      "description": "cosign v3 changes the signing format; upgrade deliberately",
+      "matchDepNames": [
+        "sigstore/cosign",
+        "ghcr.io/sigstore/cosign/cosign"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "GitHub Actions: digest pins, grouped",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "github actions"
+    },
+    {
+      "description": "Go modules of the CLI",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "cli go modules"
+    },
+    {
+      "description": "Stay on Helm 3 until the chart is tested with Helm 4",
+      "matchDepNames": [
+        "helm/helm",
+        "alpine/helm"
+      ],
+      "allowedVersions": "/^v?3\\./"
+    }
+  ]
+}

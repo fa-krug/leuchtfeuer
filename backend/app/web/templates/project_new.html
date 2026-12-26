@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Add a project{% endblock %}
+{% block content %}
+<div class="narrow">
+  <p class="crumbs"><a href="/">Projects</a></p>
+  <h1>Add a project</h1>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/projects/new" class="stack">
+    {{ m.csrf(csrf) }}
+    <div class="field">
+      <label for="name">Name</label>
+      <input id="name" name="name" required maxlength="200" value="{{ form.name or '' }}" autofocus>
+    </div>
+    <div class="field">
+      <label for="owner">Owner <span class="muted">(optional)</span></label>
+      <input id="owner" name="owner" maxlength="200" value="{{ form.owner or '' }}" placeholder="team or person">
+    </div>
+    <div class="field">
+      <label for="description">Description <span class="muted">(optional)</span></label>
+      <textarea id="description" name="description" rows="2" maxlength="4000">{{ form.description or '' }}</textarea>
+    </div>
+    <div class="field">
+      <label for="services">Log services <span class="muted">(optional)</span></label>
+      <textarea id="services" name="services" rows="2" maxlength="4000" aria-describedby="services-hint">{{ form.services or '' }}</textarea>
+      <p class="hint" id="services-hint">The OpenTelemetry service names whose error logs belong to this project, one per line. A trailing * matches a prefix, like shop/*.</p>
+    </div>
+    <div><button class="btn" type="submit">Add project</button></div>
+  </form>
+  {% if not me.is_admin %}<p class="hint">You become the project's maintainer.</p>{% endif %}
+</div>
+{% endblock %}

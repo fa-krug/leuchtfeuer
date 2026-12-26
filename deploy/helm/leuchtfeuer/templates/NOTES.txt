@@ -1,0 +1,52 @@
+Leuchtfeuer {{ .Chart.AppVersion }} is deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+{{- with include "leuchtfeuer.publicUrl" . }}
+URL: {{ . }}
+{{- else }}
+No ingress, route or httpRoute enabled. For a quick look:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "leuchtfeuer.fullname" . }} 8080:{{ .Values.service.port }}
+  curl -fsS http://localhost:8080/api/ready
+{{- end }}
+In the cluster: http://{{ include "leuchtfeuer.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+
+{{ $admin := default "admin" .Values.adminUsername -}}
+Log in as the bootstrap admin "{{ $admin }}".
+{{- if .Values.existingSecret }}
+Its password is the key "{{ .Values.existingSecretKeys.adminPassword }}" of the Secret "{{ include "leuchtfeuer.secretName" . }}"; without that key
+the first login is {{ $admin }} / admin and asks for a new password.
+{{- else if .Values.adminPassword }}
+Its password is adminPassword; it follows that value at every start.
+{{- else }}
+The first login is {{ $admin }} / admin and asks for a new password. Log in now: until then anyone who
+reaches the server can log in and choose it (or set adminPassword / existingSecret).
+{{- end }}
+For the CLI (browser login; --device for a code to allow on another device):
+  curl -fsSL <URL above>/install.sh | sh -s -- --from <URL above>
+  leuchtfeuer login --url <URL above>
+{{- if or .Values.existingSecret .Values.adminToken }}
+The admin token ({{ if .Values.existingSecret }}the key "{{ .Values.existingSecretKeys.adminToken }}" of the Secret, if present{{ else }}adminToken{{ end }}) is for automation:
+it acts as the bootstrap admin with every scope.
+{{- end }}
+
+Check status:
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/name={{ include "leuchtfeuer.name" . }}
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+{{- if not .Values.smtp.host }}
+
+smtp.host is empty: set the SMTP server in the web UI or with PATCH /api/v1/settings for email
+notifications; webhook subscriptions deliver without it.
+{{- end }}
+{{- if .Values.postgresql.enabled }}
+
+WARNING: the bundled PostgreSQL (single pod, no backups) is meant for evaluation. Use a managed
+or operator-run PostgreSQL 17 for production and back it up.
+{{- end }}
+{{- if not .Values.existingSecret }}
+
+The Secret "{{ include "leuchtfeuer.fullname" . }}" is a Helm hook resource and stays after
+"helm uninstall"; delete it manually when you remove Leuchtfeuer. Prefer existingSecret in production.
+{{- end }}
+{{- if not .Values.image.digest }}
+
+Tip: pin the image by digest (image.digest=sha256:...) so every pod runs exactly the signed image.
+{{- end }}

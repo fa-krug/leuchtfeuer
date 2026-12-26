@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Add a repository{% endblock %}
+{% block content %}
+<div class="narrow">
+  <p class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a></p>
+  <h1>Add an existing repository</h1>
+  <div class="notice cli-hint">
+    <p><strong>Easiest:</strong> in a clone of the repository, with the CLI logged in, one command registers it, writes the files and stores the token for you:</p>
+    <p><code>{{ init_hint }}</code></p>
+  </div>
+  <p>Or fill in this form. Leuchtfeuer never connects to your git host: it registers the repository, creates its CI token and shows the files and settings to commit.</p>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/projects/{{ project.id }}/repositories/new" class="stack">
+    {{ m.csrf(csrf) }}
+    <fieldset class="choice">
+      <legend>Hosted on</legend>
+      <label><input type="radio" name="provider" value="github" {% if form.provider != "gitlab" %}checked{% endif %}> GitHub</label>
+      <label><input type="radio" name="provider" value="gitlab" {% if form.provider == "gitlab" %}checked{% endif %}> GitLab</label>
+    </fieldset>
+    <div class="field">
+      <label for="path">Path</label>
+      <input id="path" name="path" required maxlength="500" value="{{ form.path or '' }}" placeholder="owner/repo or group/sub/project" autocapitalize="none" spellcheck="false" aria-describedby="path-hint">
+      <p class="hint" id="path-hint">A pasted web or clone URL works too: the path and the web URL are taken from it.</p>
+    </div>
+    <div class="field">
+      <label for="url">Web URL <span class="muted">(optional)</span></label>
+      <input id="url" name="url" type="url" maxlength="1000" value="{{ form.url or '' }}" placeholder="https://github.com/owner/repo">
+      <p class="hint">Links in problems point there. Needed for GitHub Enterprise and self-hosted GitLab.</p>
+    </div>
+    <div class="field">
+      <label for="default_branch">Default branch</label>
+      <input id="default_branch" name="default_branch" required maxlength="255" value="{{ form.default_branch or 'main' }}" autocapitalize="none" spellcheck="false">
+    </div>
+    {% with selected_languages=form.languages or [], ci_label="CI file (.github/workflows/leuchtfeuer.yml or .gitlab-ci.yml)", current_text=form.current or "", config_text=form.config or "" %}
+    {% include "_stack_fields.html" %}
+    {% endwith %}
+    <div><button class="btn" type="submit">Add repository</button></div>
+  </form>
+</div>
+{% endblock %}

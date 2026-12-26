@@ -1,0 +1,66 @@
+{{- if .Values.migrations.job.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "leuchtfeuer.fullname" . }}-migrate
+  labels:
+    {{- include "leuchtfeuer.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    {{- if .Values.postgresql.enabled }}
+    # The bundled PostgreSQL is a regular release resource, so it only exists after install.
+    helm.sh/hook: post-install,pre-upgrade
+    {{- else }}
+    helm.sh/hook: pre-install,pre-upgrade
+    {{- end }}
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrations.job.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.job.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "leuchtfeuer.componentSelectorLabels" (dict "ctx" . "component" "migrate") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- /* Hook pods run before regular resources exist: only use a ServiceAccount that is
+             guaranteed to be there (an existing one), otherwise the namespace default. */}}
+      {{- if and (not .Values.serviceAccount.create) .Values.serviceAccount.name }}
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      {{- end }}
+      automountServiceAccountToken: false
+      # No service env vars: a Service named like the release would set LEUCHTFEUER_PORT=tcp://...
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- include "leuchtfeuer.waitForDb" . | trim | nindent 6 }}
+      containers:
+        - name: migrate
+          image: {{ include "leuchtfeuer.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["migrate"]
+          env:
+            {{- include "leuchtfeuer.env" . | trim | nindent 12 }}
+          {{- include "leuchtfeuer.envFrom" . | trim | nindent 10 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrations.job.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "leuchtfeuer.commonVolumeMounts" . | trim | nindent 12 }}
+      volumes:
+        {{- include "leuchtfeuer.commonVolumes" . | trim | nindent 8 }}
+      {{- with .Values.web.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.web.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

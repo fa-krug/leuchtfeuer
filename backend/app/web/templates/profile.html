@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Profile{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ summary.display_name or summary.username }}</h1>
+    <p class="meta">{{ summary.username }}{% if summary.email %}, {{ summary.email }}{% endif %}{% if summary.is_admin %}. <span class="tag">admin</span>{% endif %}</p>
+  </div>
+  {% if not from_env %}<a class="btn secondary" href="/password">Change password</a>{% endif %}
+</div>
+
+<section class="block" id="projects">
+  <h2>My projects</h2>
+  {% if summary.memberships %}
+  <table class="list">
+    <thead><tr><th>Project</th><th>Role</th></tr></thead>
+    <tbody>
+    {% for ms in summary.memberships %}
+    <tr><td data-label="Project"><a href="/projects/{{ ms.project_id }}">{{ ms.project_name }}</a></td><td data-label="Role">{{ ms.role }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif summary.is_admin %}
+  <p class="empty">As an admin you see every project.</p>
+  {% else %}
+  <p class="empty">You are a member of no project yet.</p>
+  {% endif %}
+</section>
+
+<section class="block" id="cli">
+  <h2>Use the CLI</h2>
+  <p class="hint">Install <code>leuchtfeuer</code> from this server (Linux and macOS; into <code>~/.local/bin</code>), then log in: the browser asks you to allow it.</p>
+  {{ m.code("cli-install", "Install", cli.install) }}
+  {{ m.code("cli-login", "Log in", cli.login) }}
+</section>
+
+<section class="block" id="tokens">
+  <h2>My tokens</h2>
+  <p class="hint">Personal tokens act as you in the CLI and in scripts. <code>leuchtfeuer login</code> creates one per machine, named <code>cli@&lt;host&gt;</code>. Revoke a token when a machine is gone.</p>
+  {% if created %}
+  <p class="notice warn">The token {{ created.name }} is shown only now. Store it, for example in <code>~/.config/leuchtfeuer/config.toml</code>.</p>
+  {{ m.code("new-token", "New token: " ~ created.name, created.token) }}
+  {% endif %}
+  {% with token_rows=tokens, show_owner=False, show_scopes=True, revoke_base="/profile/tokens" %}{% include "_token_table.html" %}{% endwith %}
+  <details class="disclose">
+    <summary>Create a token</summary>
+    <form method="post" action="/profile/tokens" class="stack">
+      {{ m.csrf(csrf) }}
+      <div class="field"><label for="tok-name">Name</label><input id="tok-name" name="name" required maxlength="200" placeholder="laptop, claude, backup script"></div>
+      <fieldset class="checks">
+        <legend>Scopes</legend>
+        <label><input type="checkbox" name="scopes" value="read" checked> read: look</label>
+        <label><input type="checkbox" name="scopes" value="write" checked> write: act (triage, close problems, onboard)</label>
+        {% if summary.is_admin %}<label><input type="checkbox" name="scopes" value="admin"> admin: admin actions</label>{% endif %}
+      </fieldset>
+      <div class="field"><label for="tok-exp">Expires <span class="muted">(optional)</span></label><input id="tok-exp" name="expires" type="date"></div>
+      <div><button class="btn" type="submit">Create token</button></div>
+    </form>
+  </details>
+</section>
+
+<section class="block" id="notifications">
+  <h2>My notifications</h2>
+  <p class="hint">E-mails about new problems of your projects, sent to {% if summary.email %}<strong>{{ summary.email }}</strong>{% else %}the e-mail address of your user{% endif %}. Only you see these subscriptions.</p>
+  {% if not summary.email %}
+  <p class="notice">Your user has no e-mail address yet. Ask an admin to set one{% if summary.is_admin %} (Admin, Users){% endif %}; until then nothing is sent.</p>
+  {% endif %}
+  {% if not mail_configured %}
+  <p class="notice">This server sends no e-mail yet (no SMTP server configured).{% if summary.is_admin %} <a href="/admin/settings">Configure it</a>.{% else %} Ask an admin to configure it.{% endif %}</p>
+  {% endif %}
+  {{ m.subscription_rows(my_subscriptions, csrf) }}
+  {% if subscribable or summary.is_admin %}
+  <details class="disclose"{% if not my_subscriptions and summary.email %} open{% endif %}>
+    <summary>Subscribe</summary>
+    <form method="post" action="/profile/notifications" class="stack">
+      {{ m.csrf(csrf) }}
+      <div class="field"><label for="my-project">Project</label>
+        <select id="my-project" name="project_id">
+          {% if summary.is_admin %}<option value="">Every project</option>{% endif %}
+          {% for pid, name in subscribable %}<option value="{{ pid }}">{{ name }}</option>{% endfor %}
+        </select></div>
+      <div class="field"><label for="my-name">Name <span class="muted">(optional)</span></label><input id="my-name" name="name" maxlength="200"></div>
+      {{ m.event_types_field(event_types) }}
+      <div><button class="btn" type="submit"{% if not summary.email %} disabled{% endif %}>Subscribe</button></div>
+    </form>
+  </details>
+  {% else %}
+  <p class="empty">Once you are a member of a project, you can subscribe to its problems here.</p>
+  {% endif %}
+</section>
+{% endblock %}

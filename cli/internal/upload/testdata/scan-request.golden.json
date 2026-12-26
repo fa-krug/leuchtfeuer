@@ -1,0 +1,222 @@
+{
+  "commit_sha": "cccccccccccccccccccccccccccccccccccccccc",
+  "branch": "feature/eval",
+  "target_branch": "main",
+  "merge_base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mr_id": "12",
+  "pipeline_id": "4711",
+  "pipeline_url": "https://gitlab.example.com/group/demo-api/-/pipelines/4711",
+  "trigger": "merge_request",
+  "cli_version": "0.1.0",
+  "scanner_image": null,
+  "catalog_version": "2026.11.0",
+  "tool_versions": {
+    "bandit": "1.8.6"
+  },
+  "db_versions": {},
+  "full_history_secrets": false,
+  "runs": [
+    {
+      "tool": "bandit",
+      "category": "sast",
+      "sarif": {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+          {
+            "tool": {
+              "driver": {
+                "name": "Bandit",
+                "version": "1.9.4",
+                "rules": [
+                  {
+                    "id": "B307",
+                    "name": "blacklist",
+                    "shortDescription": {
+                      "text": "Use of possibly insecure function eval."
+                    },
+                    "defaultConfiguration": {
+                      "level": "warning"
+                    }
+                  },
+                  {
+                    "id": "B602",
+                    "name": "subprocess_popen_with_shell_equals_true",
+                    "properties": {
+                      "tags": [
+                        "security",
+                        "external/cwe/cwe-78"
+                      ]
+                    }
+                  }
+                ],
+                "properties": {
+                  "generatedAt": "x"
+                }
+              }
+            },
+            "invocations": [
+              {
+                "executionSuccessful": true,
+                "toolExecutionNotifications": [
+                  {
+                    "level": "warning",
+                    "message": {
+                      "text": "skipped src/broken.py: syntax error"
+                    }
+                  }
+                ]
+              }
+            ],
+            "originalUriBaseIds": {
+              "%SRCROOT%": {
+                "description": {
+                  "text": "The repository root."
+                }
+              }
+            },
+            "automationDetails": {
+              "id": "bandit/"
+            },
+            "results": [
+              {
+                "ruleId": "B307",
+                "level": "warning",
+                "message": {
+                  "text": "Use of possibly insecure function - consider using safer ast.literal_eval."
+                },
+                "locations": [
+                  {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/app.py",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 9,
+                        "startColumn": 12,
+                        "endLine": 9,
+                        "endColumn": 22
+                      }
+                    }
+                  }
+                ],
+                "partialFingerprints": {
+                  "leuchtfeuer/moved": "893bfa7b1f404bba8203f0a10676f432c18daa931ccd181e2c660590cffbbf7e",
+                  "leuchtfeuer/v1": "150dc3178be5ca0219b64ace1c70fcf5736ac856cb1c14d4856838196f7846e7"
+                },
+                "suppressions": [
+                  {
+                    "kind": "inSource",
+                    "justification": "input is a constant from config"
+                  }
+                ]
+              },
+              {
+                "ruleId": "B307",
+                "level": "warning",
+                "message": {
+                  "text": "Use of possibly insecure function - consider using safer ast.literal_eval."
+                },
+                "locations": [
+                  {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/app.py",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 14,
+                        "startColumn": 12,
+                        "endLine": 14,
+                        "endColumn": 22
+                      }
+                    }
+                  }
+                ],
+                "partialFingerprints": {
+                  "leuchtfeuer/moved": "c01587b57683b4cbd25e6f2a21b5991bfda156446a9b336a37b7c41503843729",
+                  "leuchtfeuer/v1": "ab4d4f8797318ebbce7a0a0037be221806366d37aa2867ecd1b5d728e4b3998d"
+                },
+                "properties": {
+                  "issue_confidence": "HIGH",
+                  "issue_severity": "MEDIUM"
+                }
+              },
+              {
+                "ruleId": "B602",
+                "level": "warning",
+                "message": {
+                  "text": "subprocess call with shell=True identified, security issue."
+                },
+                "locations": [
+                  {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/app.py",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 5,
+                        "startColumn": 12,
+                        "endLine": 5,
+                        "endColumn": 48,
+                        "snippet": {
+                          "text": "    return subprocess.call(cmd, shell=True)\n"
+                        }
+                      }
+                    }
+                  }
+                ],
+                "partialFingerprints": {
+                  "leuchtfeuer/moved": "963284c408a37e6148fbc150c8d3e80241f4053729d521d2535271446c011f6f",
+                  "leuchtfeuer/v1": "5378866a31518373384fd4da6b8b52905c8f0a58cc1a75601ca754b3e4896c2d"
+                },
+                "properties": {
+                  "issue_confidence": "HIGH",
+                  "issue_severity": "HIGH"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "junit": [
+    {
+      "path": "reports/junit.xml",
+      "content": "\u003ctestsuite tests=\"2\"\u003e\u003ctestcase name=\"ok\"/\u003e\u003ctestcase name=\"bad\"\u003e\u003cfailure message=\"boom\"/\u003e\u003c/testcase\u003e\u003c/testsuite\u003e"
+    }
+  ],
+  "coverage": [
+    {
+      "format": "lcov",
+      "path": "coverage/lcov.info",
+      "content": "SF:src/app.py\nDA:9,1\nDA:14,0\nend_of_record\n"
+    }
+  ],
+  "test_jobs": [
+    {
+      "id": "python",
+      "status": "success",
+      "allow_failure": false
+    }
+  ],
+  "changed_lines": {
+    "src/app.py": [
+      [
+        9,
+        9
+      ],
+      [
+        14,
+        14
+      ]
+    ]
+  },
+  "stats": {
+    "files": 2,
+    "loc": 18
+  }
+}

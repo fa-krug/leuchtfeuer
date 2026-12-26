@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+{% if first_run %}
+<section class="first-run" aria-labelledby="first-run-title">
+  <h2 id="first-run-title">Set up Leuchtfeuer</h2>
+  <p class="hint">Skip what you don't need: finish the setup whenever you like, and this list is gone.</p>
+  <ul class="checklist">
+    {% for step in first_run %}
+    <li class="{{ 'done' if step.done else 'todo' }}">
+      <span class="check-mark" aria-hidden="true">{{ "✓" if step.done else "" }}</span>
+      <div>
+        {% if step.done %}<span>{{ step.title }}</span> <span class="sr-only">(done)</span>{% else %}<a href="{{ step.href }}">{{ step.title }}</a>{% if step.optional %} <span class="muted">(optional)</span>{% endif %}{% endif %}
+        {% if not step.done %}<p class="hint">{{ step.hint }}</p>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="/admin/setup/finish">
+    {{ m.csrf(csrf) }}
+    <button type="submit" class="btn small">Finish setup</button>
+  </form>
+</section>
+{% endif %}
+<div class="page-head">
+  <h1>Projects</h1>
+  {% if projects %}<a class="btn secondary" href="/projects/new">Add a project</a>{% endif %}
+</div>
+
+{% if not projects %}
+<div class="empty-state">
+  <h2>No project yet</h2>
+  <p>A project groups the repositories of one product or service. Add one, then add its repositories: Leuchtfeuer shows you the CI file and the token to set.</p>
+  <p><a class="btn" href="/projects/new">Add a project</a></p>
+  {% if not me.is_admin %}<p class="hint">Or ask an admin to make you a member of an existing project.</p>{% endif %}
+</div>
+{% else %}
+<ul class="projects">
+  {% for p in projects %}
+  {% set open = open_counts.get(p.id, 0) %}
+  <li class="project-row">
+    <div class="project-main">
+      <h2><a href="/projects/{{ p.id }}">{{ p.name }}</a></h2>
+      <p class="meta">
+        {% if p.repository_count == 0 %}
+          No repository yet. <a href="/projects/{{ p.id }}/repositories/new">Add a repository</a>
+        {% elif not p.last_gate_status %}
+          <span class="tag muted">Waiting for the first scan</span>
+          {{ p.repository_count }} {{ "repository" if p.repository_count == 1 else "repositories" }}
+        {% else %}
+          {{ m.gate(p.last_gate_status) }}
+          <span>{{ p.last_gate_repository_path }}, {{ m.time(p.last_gate_at) }}</span>
+        {% endif %}
+      </p>
+    </div>
+    {% if p.last_gate_status %}{{ m.grades(p.kpis, compact=True) }}{% endif %}
+    <a class="problems-count{{ ' has-open' if open }}" href="/inbox?project={{ p.id }}">
+      <strong>{{ open }}</strong> open {{ "problem" if open == 1 else "problems" }}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+
+<section class="block">
+  <div class="block-head">
+    <h2>Newest open problems</h2>
+    {% if newest.total > newest.items | length %}<a href="/inbox">All {{ newest.total }} in the inbox</a>{% endif %}
+  </div>
+  {% if newest.items %}
+  {% with events_list=newest.items %}{% include "_events.html" %}{% endwith %}
+  {% else %}
+  <p class="empty">Nothing open. New problems appear here and in your notifications.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,1 @@
+{"file": "app.py", "line": 6, "column": 13, "end_line": 6, "end_column": 16, "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"int\")", "hint": null, "code": "assignment", "severity": "error"}

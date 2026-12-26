@@ -1,0 +1,347 @@
+# Default values for the Leuchtfeuer chart.
+# The application needs two settings from here: a PostgreSQL connection (DATABASE_URL) and
+# LEUCHTFEUER_SECRET_KEY. Everything else (users, projects, profiles, tokens, subscriptions) is configured in
+# the web UI or through the API. Without adminPassword and adminToken, the first login is admin / admin and
+# asks for a new password.
+#
+# Instance settings (publicUrl, smtp, notifications, mirrors) are an alternative to the web UI: a value set
+# here becomes its environment variable, which wins and makes that setting read-only in the UI and the API.
+# Left empty, the value set in the UI (stored in the database) applies, else the built-in default.
+# The chart also works as a subchart: names derive from the release (fullnameOverride supported),
+# and every secret can come from an existing Secret.
+
+# -- Leuchtfeuer application image (same image for web, worker and migrate).
+image:
+  repository: ghcr.io/fa-krug/leuchtfeuer/app
+  # -- Defaults to the chart appVersion (set by the released chart). From a checkout set "main" or
+  # "sha-<commit>", the tags CI publishes.
+  tag: ""
+  # -- Pin by digest in production (sha256:...). Takes precedence over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# -- Connection string, e.g. postgresql+psycopg://leuchtfeuer:<password>@db.example.com:5432/leuchtfeuer
+# Ignored when existingSecret is set. Leave empty when postgresql.enabled=true (built automatically).
+database:
+  url: ""
+
+# -- Random value of at least 32 characters (openssl rand -hex 32). Encrypts the secrets Leuchtfeuer
+# stores (webhook secrets and headers, the SMTP password); keep it stable and back it up. Ignored when
+# existingSecret is set.
+secretKey: ""
+
+# -- User name of the bootstrap admin (LEUCHTFEUER_ADMIN_USERNAME), created when no user exists. Empty: admin.
+adminUsername: ""
+
+# -- Optional password of the bootstrap admin (LEUCHTFEUER_ADMIN_PASSWORD), at least 12 characters. Set,
+# the admin has it without a forced change, and it follows this value at every start (it can't be changed
+# in the UI). Empty: the first login is admin / admin with a forced change. Ignored when existingSecret is set.
+adminPassword: ""
+
+# -- Optional API token for automation, at least 32 characters (openssl rand -hex 32), e.g. for a parent
+# chart (LEUCHTFEUER_ADMIN_TOKEN). It acts as the bootstrap admin user with every scope and is never stored
+# by the application. Ignored when existingSecret is set.
+adminToken: ""
+
+# -- Use an existing Secret instead of database.url, secretKey, adminPassword, adminToken and smtp.password
+# (recommended for production, e.g. managed by External Secrets, Sealed Secrets or a parent chart).
+existingSecret: ""
+existingSecretKeys:
+  # -- Not read with postgresql.enabled (DATABASE_URL is built from the bundled database's password).
+  databaseUrl: database-url
+  secretKey: secret-key
+  # -- Optional key: without it in the Secret, the first login is admin / admin with a forced change.
+  adminPassword: admin-password
+  # -- Optional key: without it in the Secret, there is no admin token.
+  adminToken: admin-token
+  # -- Optional key: the SMTP password (LEUCHTFEUER_SMTP_PASSWORD); without it, the one set in the UI applies.
+  smtpPassword: smtp-password
+
+# -- The address users and agents reach Leuchtfeuer at (LEUCHTFEUER_PUBLIC_URL): problem links in
+# notifications point here. Empty: https://<host> of the first ingress host, route host or httpRoute
+# hostname (http:// for an ingress without TLS); without any of them the variable is not set and the
+# public URL set in the UI applies.
+publicUrl: ""
+
+# -- Log level of web, worker and migrate (LEUCHTFEUER_LOG_LEVEL).
+logLevel: info
+
+# -- Generated pipelines: mirrors for what they fetch. Empty: the value set in the UI, else the public sources.
+mirrors:
+  # -- Registry prefix every image of generated pipelines is pulled through (LEUCHTFEUER_IMAGE_MIRROR),
+  # e.g. registry.internal/mirror (a pull-through cache).
+  image: ""
+  # -- https prefix that replaces https://github.com in their release downloads (LEUCHTFEUER_DOWNLOAD_MIRROR);
+  # the sha256 checks stay.
+  download: ""
+
+# -- Email notifications (LEUCHTFEUER_SMTP_*). Each value set here is read-only in the UI; empty or null
+# ones come from the UI, else the defaults (port 587, STARTTLS on). Without a host anywhere, only webhook
+# subscriptions deliver. Allow the SMTP server in networkPolicy.notificationEgress when you restrict it.
+smtp:
+  host: ""
+  # -- null: the UI's value, else 587.
+  port: null
+  username: ""
+  # -- Stored in the chart's Secret as "smtp-password"; with existingSecret, read from its key
+  # existingSecretKeys.smtpPassword.
+  password: ""
+  # -- Sender address, e.g. "Leuchtfeuer <leuchtfeuer@example.com>".
+  from: ""
+  # -- null: the UI's value, else true. false: port 465 uses implicit TLS.
+  starttls: null
+
+notifications:
+  # -- A problem raised again within this many hours of a delivery of it to a subscription is not delivered
+  # there again (LEUCHTFEUER_NOTIFY_COOLDOWN_HOURS; the event is still recorded). 0: every event is delivered.
+  # null: the UI's value, else 6.
+  cooldownHours: null
+
+# -- OpenShift mode. Also detected automatically when the route.openshift.io API is available.
+# Only changes the bundled PostgreSQL (no fixed UID); the application pods never set a UID.
+openshift:
+  enabled: false
+
+serviceAccount:
+  create: true
+  # -- Name of the ServiceAccount to use (generated from the fullname if empty and create=true).
+  name: ""
+  annotations: {}
+
+# -- Extra environment variables for web, worker and migrate (e.g. LEUCHTFEUER_PREVIOUS_SECRET_KEYS during
+# a key rotation). Webhook deliveries never use an HTTP proxy: they go to the checked address of their target.
+extraEnv: []
+#  - name: LEUCHTFEUER_PREVIOUS_SECRET_KEYS
+#    valueFrom: {secretKeyRef: {name: leuchtfeuer-old-keys, key: keys}}
+extraEnvFrom: []
+
+# -- Corporate CA bundle from a ConfigMap, mounted for all app containers and exported as SSL_CERT_FILE
+# (webhook targets and SMTP servers with a certificate from your CA). Use a full bundle (the public CAs
+# plus yours, e.g. a host's ca-certificates.crt).
+caBundle:
+  configMapName: ""
+  key: ca-bundle.crt
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+  # No runAsUser/fsGroup: OpenShift restricted-v2 assigns them. The image runs as 65532 elsewhere.
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+web:
+  replicaCount: 2
+  # -- Uvicorn processes per pod (LEUCHTFEUER_WEB_WORKERS).
+  workers: 2
+  # -- Proxies whose X-Forwarded-* headers are trusted (client IP for rate limiting/audit, https detection).
+  # "*" is safe when pods are only reachable through the Ingress/Route/Gateway (keep networkPolicy enabled).
+  forwardedAllowIps: "*"
+  # -- Container port of the web process.
+  port: 8000
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  startupProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    periodSeconds: 5
+    failureThreshold: 60
+  livenessProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    httpGet:
+      path: /api/ready
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+  extraVolumes: []
+  extraVolumeMounts: []
+
+worker:
+  replicaCount: 1
+  # -- Job threads per pod (LEUCHTFEUER_WORKER_THREADS).
+  threads: 4
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  livenessProbe:
+    exec:
+      command: ["/app/.venv/bin/python", "-m", "app", "healthcheck", "--worker"]
+    initialDelaySeconds: 60
+    periodSeconds: 60
+    timeoutSeconds: 20
+    failureThreshold: 3
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+  extraVolumes: []
+  extraVolumeMounts: []
+
+# -- Size limit of the /tmp emptyDir of every app container.
+tmpSizeLimit: 1Gi
+
+migrations:
+  # -- Run `migrate` as a Helm hook Job before install/upgrade (post-install with the bundled
+  # PostgreSQL). The web process also migrates on start under an advisory lock, so this is a
+  # safety net that lets an upgrade fail before new pods roll out.
+  job:
+    enabled: true
+    backoffLimit: 3
+    activeDeadlineSeconds: 900
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  #  nginx.ingress.kubernetes.io/proxy-body-size: 100m
+  hosts:
+    - host: leuchtfeuer.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# -- Gateway API HTTPRoute (alternative to ingress and route), e.g. for Envoy Gateway or Istio.
+httpRoute:
+  enabled: false
+  annotations: {}
+  # -- The Gateway(s) to attach to.
+  parentRefs: []
+  #  - name: gateway
+  #    namespace: gateway-system
+  #    sectionName: https
+  hostnames: []
+  #  - leuchtfeuer.example.com
+
+# -- OpenShift Route (alternative to ingress).
+route:
+  enabled: false
+  host: ""
+  annotations: {}
+  # haproxy.router.openshift.io/timeout: 120s
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+
+networkPolicy:
+  enabled: false
+  # -- Who may reach the web pods. Empty = any source (ingress controller, router, gateway, CI runners
+  # outside the cluster).
+  webIngressFrom: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        network.openshift.io/policy-group: ingress
+  # -- Egress rules to an external PostgreSQL (not needed with postgresql.enabled).
+  databaseEgress: []
+  #  - to:
+  #      - ipBlock:
+  #          cidr: 10.20.0.0/24
+  #    ports:
+  #      - port: 5432
+  #        protocol: TCP
+  # -- Egress of web and worker for notifications: webhook targets (any port, also private addresses
+  # such as a home automation server in the LAN) and the SMTP server. Default: any address except
+  # link-local and the cloud metadata service. Narrow it to your targets, e.g. TCP 443 anywhere plus
+  # the SMTP server's address on 587.
+  notificationEgress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.0.0/16
+        - ipBlock:
+            cidr: ::/0
+            except:
+              - fe80::/10
+  # -- Extra egress for web only.
+  webExtraEgress: []
+  # -- Extra egress for the worker only.
+  workerExtraEgress: []
+
+# -- Bundled PostgreSQL for evaluation and small installations. For production use a managed or
+# operator-run PostgreSQL 17 with backups and point database.url / existingSecret at it.
+postgresql:
+  enabled: false
+  image:
+    repository: postgres
+    tag: "17.10"
+    digest: ""
+    pullPolicy: IfNotPresent
+  auth:
+    database: leuchtfeuer
+    username: leuchtfeuer
+    # -- Use URL-safe characters only (it is embedded in DATABASE_URL), e.g. openssl rand -hex 24.
+    password: ""
+    # -- Existing Secret with key "password" (takes precedence over auth.password).
+    existingSecret: ""
+  persistence:
+    size: 20Gi
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 2Gi
+  # -- Pod security context outside OpenShift (OpenShift assigns UID/fsGroup itself).
+  podSecurityContext:
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Findings: {{ project.name }}{% endblock %}
+{% block content %}
+{% include "_project_head.html" %}
+
+{% if not repositories %}
+<p class="empty">No repository yet. Findings appear after the first pipeline of a repository.</p>
+{% else %}
+<section class="block" id="findings">
+  <div class="block-head"><h2>Findings</h2><span class="muted">{{ findings.total }} on the default branches</span></div>
+  <form method="get" action="/projects/{{ project.id }}/findings" class="filters" role="search">
+    <div class="field inline">
+      <label for="f-q">Search</label>
+      <input id="f-q" name="q" type="search" maxlength="200" value="{{ filters.q }}" placeholder="message, file or rule">
+    </div>
+    {% if repositories | length > 1 %}
+    <div class="field inline">
+      <label for="f-repo">Repository</label>
+      <select id="f-repo" name="repository">
+        <option value="">Any</option>
+        {% for r in repositories %}<option value="{{ r.id }}" {% if filters.repository == r.id | string %}selected{% endif %}>{{ r.path }}</option>{% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div class="field inline">
+      <label for="f-show">Show</label>
+      <select id="f-show" name="show">
+        <option value="new" {% if filters.show == "new" %}selected{% endif %}>New (not legacy)</option>
+        <option value="all" {% if filters.show == "all" %}selected{% endif %}>All</option>
+      </select>
+    </div>
+    <div class="field inline">
+      <label for="f-status">Status</label>
+      <select id="f-status" name="status">
+        {% for key, name in statuses.items() %}<option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field inline">
+      <label for="f-sev">Severity</label>
+      <select id="f-sev" name="severity">
+        <option value="">Any</option>
+        {% for s in severities %}<option value="{{ s }}" {% if filters.severity == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field inline">
+      <label for="f-tool">Tool</label>
+      <select id="f-tool" name="tool">
+        <option value="">Any</option>
+        {% for t in tools %}<option value="{{ t }}" {% if filters.tool == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="btn secondary" type="submit">Filter</button>
+    {% if filtered %}<a href="/projects/{{ project.id }}/findings">Reset</a>{% endif %}
+  </form>
+  {% set here = request.url.path ~ ("?" ~ request.url.query if request.url.query else "") %}
+  {% if findings.items %}
+  <ul class="findings">
+    {% for f in findings.items %}
+    {% set where = (f.route or f.file) ~ (":" ~ f.start_line if f.start_line and not f.route else "") %}
+    <li class="finding" id="finding-{{ f.id }}">
+      <div class="finding-head">
+        {{ m.severity(f.severity) }}
+        <span class="finding-rule">{{ f.tool }} {{ f.rule_id }}</span>{% if f.rule_name and f.rule_name != f.rule_id %}<span class="muted">{{ f.rule_name }}</span>{% endif %}
+        {% if f.status != "open" %}<span class="tag">{{ f.status | label }}</span>{% endif %}
+        {% if f.is_legacy %}<span class="tag muted">legacy</span>{% endif %}
+        {{ m.sid(f.id) }}
+      </div>
+      <p class="finding-msg">{{ f.message }}</p>
+      <p class="finding-where">{{ f.repository_path }}: {% if sources.get(f.id) %}<a href="{{ sources[f.id] }}" rel="noopener noreferrer"><code>{{ where }}</code></a>{% else %}<code>{{ where }}</code>{% endif %}{% if f.accepted_until %}. Accepted until {{ f.accepted_until | when }}{% endif %}</p>
+      {% if f.status in triaged %}
+      <form method="post" action="/projects/{{ project.id }}/findings/{{ f.id }}/triage" class="row">
+        {{ m.csrf(csrf) }}
+        <input type="hidden" name="status" value="open">
+        <input type="hidden" name="back" value="{{ here }}#finding-{{ f.id }}">
+        <button class="btn small secondary" type="submit">Reopen</button>
+      </form>
+      {% else %}
+      <details class="disclose small">
+        <summary>Triage</summary>
+        <form method="post" action="/projects/{{ project.id }}/findings/{{ f.id }}/triage" class="stack triage-form">
+          {{ m.csrf(csrf) }}
+          <input type="hidden" name="back" value="{{ here }}#finding-{{ f.id }}">
+          <fieldset class="choice">
+            <legend>Decision</legend>
+            <label><input type="radio" name="status" value="false_positive" checked> False positive</label>
+            <label><input type="radio" name="status" value="wont_fix"> Won't fix</label>
+            <label><input type="radio" name="status" value="accepted_risk"> Accept the risk until a date</label>
+          </fieldset>
+          <div class="field">
+            <label for="j-{{ f.id }}">Reason</label>
+            <textarea id="j-{{ f.id }}" name="justification" rows="2" required maxlength="4000"></textarea>
+          </div>
+          <div class="field triage-until">
+            <label for="u-{{ f.id }}">Until <span class="muted">(accepted risk only)</span></label>
+            <input id="u-{{ f.id }}" name="until" type="date">
+          </div>
+          <div><button class="btn small" type="submit">Save decision</button></div>
+        </form>
+      </details>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <nav class="pager" aria-label="Findings pages">
+    {% if prev_url %}<a href="{{ prev_url }}">Previous</a>{% endif %}
+    {% if shown %}<span class="muted pager-range">{{ shown[0] }}–{{ shown[1] }} of {{ findings.total }}</span>{% endif %}
+    {% if next_url %}<a href="{{ next_url }}">Next</a>{% endif %}
+  </nav>
+  {% else %}
+  <p class="empty">No findings match.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

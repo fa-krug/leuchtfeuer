@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ repo.path }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ repo.path }}</h1>
+    <p class="meta">{{ "GitHub" if repo.provider_kind == "github" else "GitLab" }}, default branch <code>{{ repo.default_branch }}</code>{% if repo.url and repo.url.lower().startswith(("https://", "http://")) %}. <a href="{{ repo.url }}" rel="noopener noreferrer">Open on {{ "GitHub" if repo.provider_kind == "github" else "GitLab" }}</a>{% endif %}</p>
+  </div>
+</div>
+
+{% if repo.last_scan %}{{ m.grades(repo.kpis) }}{% endif %}
+
+<section class="block" id="scans">
+  <div class="block-head"><h2>Latest scans</h2></div>
+  {% if scans %}
+  <table class="list">
+    <thead><tr><th>When</th><th>Branch</th><th>Commit</th><th>Gate</th><th>New</th><th>Fixed</th></tr></thead>
+    <tbody>
+    {% for s in scans %}
+    <tr>
+      <td data-label="When">{% if s.pipeline_url %}<a href="{{ s.pipeline_url }}" rel="noopener noreferrer">{{ m.time(s.created_at) }}</a>{% else %}{{ m.time(s.created_at) }}{% endif %}</td>
+      <td data-label="Branch"><code>{{ s.branch }}</code>{% if s.kind == "staging" %} <span class="tag muted">staging</span>{% endif %}</td>
+      <td data-label="Commit"><code title="{{ s.commit_sha }}">{{ s.commit_sha[:8] }}</code></td>
+      <td data-label="Gate">{{ m.gate(s.gate_status) }}</td>
+      <td data-label="New">{{ s.new_count }}</td>
+      <td data-label="Fixed">{{ s.fixed_count }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">Waiting for the first scan. It arrives when the pipeline with the Leuchtfeuer jobs runs.</p>
+  {% endif %}
+</section>
+
+<section class="block" id="holds">
+  <div class="block-head"><h2>Dependency holds</h2></div>
+  <p class="hint">Dependencies that stay where they are for a reason. The daily dependency check lists them as held, not outdated, and raises no event for them; once a hold expires they count as outdated again.</p>
+  {% if holds %}
+  <table class="list">
+    <thead><tr><th>Package</th><th>Held</th><th>Reason</th><th>Until</th><th>Last check</th>{% if maintainer %}<th><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for h in holds %}
+    <tr>
+      <td data-label="Package"><code>{{ h.name }}</code> <span class="muted">{{ hold_ecosystems.get(h.ecosystem, h.ecosystem) }}</span></td>
+      <td data-label="Held">{% if h.below %}below <code>{{ h.below }}</code>{% else %}all versions{% endif %}</td>
+      <td data-label="Reason">{{ h.reason }}</td>
+      <td data-label="Until">{% if not h.active %}<span class="tag warn">expired</span> {{ m.time(h.expires_at) }}{% elif h.expires_at %}{{ m.time(h.expires_at) }}{% else %}<span class="muted">until removed</span>{% endif %}</td>
+      <td data-label="Last check">{% if h.checked_at %}<code>{{ h.current or "?" }}</code> → <code>{{ h.latest or "?" }}</code>, {{ m.time(h.checked_at) }}{% else %}<span class="muted">not reported yet</span>{% endif %}</td>
+      {% if maintainer %}<td class="actions">
+        <form method="post" action="/repositories/{{ repo.id }}/dependency-holds/{{ h.id }}/remove" data-confirm="Remove the hold of {{ h.name }}? The next dependency check lists it as outdated again.">
+          {{ m.csrf(csrf) }}<button class="btn small danger" type="submit">Remove</button>
+        </form>
+      </td>{% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No dependency is held back.</p>
+  {% endif %}
+  {% if maintainer %}
+  <form method="post" action="/repositories/{{ repo.id }}/dependency-holds" class="row wrap-row">
+    {{ m.csrf(csrf) }}
+    <div class="field inline"><label for="hold-ecosystem">Ecosystem</label>
+      <select id="hold-ecosystem" name="ecosystem">{% for value, label in hold_ecosystems.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+    <div class="field inline"><label for="hold-name">Package</label><input id="hold-name" name="name" required maxlength="300" autocapitalize="none" autocomplete="off" spellcheck="false"></div>
+    <div class="field inline"><label for="hold-below">Held below (empty: all versions)</label><input id="hold-below" name="below" maxlength="100" pattern="v?[0-9]+(\.[0-9]+)*" placeholder="7" autocomplete="off" spellcheck="false"></div>
+    <div class="field inline"><label for="hold-reason">Reason</label><input id="hold-reason" name="reason" required maxlength="2000" autocomplete="off"></div>
+    <div class="field inline"><label for="hold-until">Until (optional)</label><input id="hold-until" name="until" type="date"></div>
+    <button class="btn secondary" type="submit">Hold back</button>
+  </form>
+  <p class="hint">The same package again changes its hold. From a clone: <code>leuchtfeuer deps hold &lt;ecosystem&gt;:&lt;name&gt; --below &lt;version&gt; --reason "…"</code>.</p>
+  {% endif %}
+</section>
+
+{% if not scans %}
+<section class="block" id="setup">
+  <div class="block-head"><h2>Set up its CI</h2></div>
+  {% if maintainer %}
+  <p>No scan has arrived yet. If the setup page is gone, these steps get the pipeline going again:</p>
+  {% if server_warnings %}
+  <div class="notice warn server-warning" role="alert">
+    <p>The server address CI gets, <code>{{ server_url }}</code>, probably does not work:</p>
+    <ul>{% for w in server_warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+    <p>{% if me.is_admin %}Set the public URL under <a href="/admin/settings">Admin, Settings</a>{% else %}Ask an admin to set the public URL (Admin, Settings){% endif %} or with the environment variable <code>LEUCHTFEUER_PUBLIC_URL</code>, then generate the files again.</p>
+  </div>
+  {% endif %}
+  <ol class="steps compact-steps">
+    <li><a href="#regenerate">Generate the files</a> and commit them.</li>
+    <li>Not stored the CI token of the setup page? It can't be shown again: <a href="#tokens">create a new one</a>. Store it as <code>LEUCHTFEUER_TOKEN</code>{% if repo.provider_kind == "gitlab" %}, masked,{% endif %} with the server's address as <code>LEUCHTFEUER_URL</code>: {{ "Settings, Secrets and variables, Actions" if repo.provider_kind == "github" else "Settings, CI/CD, Variables" }}, or with <code>{{ "gh" if repo.provider_kind == "github" else "glab" }}</code>:
+      {{ m.code("setup-commands", "Commands", ci_commands | join("\n"), note="The first command asks for the token: paste it there, so it stays out of your shell history.") }}
+    </li>
+    <li>Push, and the scans show up here.</li>
+  </ol>
+  <p class="hint">Or, in a clone with the CLI logged in, <code>leuchtfeuer init</code> does all of it again.</p>
+  {% else %}
+  <p class="empty">A maintainer of the project sets up its pipeline.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if maintainer %}
+<section class="block" id="regenerate">
+  <div class="block-head"><h2>Regenerate the CI file</h2></div>
+  <p class="hint">After the stack or the profile changed. Only the Leuchtfeuer jobs change; the token stays.</p>
+  <form method="post" action="/repositories/{{ repo.id }}/pipeline" class="stack">
+    {{ m.csrf(csrf) }}
+    {% with selected_languages=repo.languages.keys() | list, ci_label=(".github/workflows/leuchtfeuer.yml" if repo.provider_kind == "github" else ".gitlab-ci.yml"), current_text="", config_text="" %}
+    {% include "_stack_fields.html" %}
+    {% endwith %}
+    <div><button class="btn secondary" type="submit">Generate the files</button></div>
+  </form>
+</section>
+
+<section class="block" id="tokens">
+  <div class="block-head"><h2>CI tokens</h2></div>
+  {% if created %}
+  <p class="notice warn">The new token is shown only now. Store it as <code>LEUCHTFEUER_TOKEN</code> in the repository's CI settings.</p>
+  {{ m.code("new-ci-token", "New CI token: " ~ created.name, created.token) }}
+  {% endif %}
+  {% if tokens %}
+  <table class="list">
+    <thead><tr><th>Name</th><th>Starts with</th><th>Created</th><th>Last used</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {% for t in tokens %}
+    <tr>
+      <td data-label="Name">{{ t.name }}</td>
+      <td data-label="Starts with"><code>{{ t.prefix }}</code></td>
+      <td data-label="Created">{{ m.time(t.created_at) }}</td>
+      <td data-label="Last used">{{ m.time(t.last_used_at) }}</td>
+      <td data-label="Expires">{% if t.revoked_at %}<span class="tag muted">revoked</span>{% else %}{{ m.time(t.expires_at) }}{% endif %}</td>
+      <td class="actions">{% if not t.revoked_at %}
+        <form method="post" action="/repositories/{{ repo.id }}/ci-tokens/{{ t.id }}/revoke" data-confirm="Revoke the token {{ t.name }}? Pipelines using it fail until they get a new one.">
+          {{ m.csrf(csrf) }}<button class="btn small danger" type="submit">Revoke</button>
+        </form>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No CI token.</p>
+  {% endif %}
+  <form method="post" action="/repositories/{{ repo.id }}/ci-tokens" class="row wrap-row">
+    {{ m.csrf(csrf) }}
+    <div class="field inline"><label for="tok-name">Name</label><input id="tok-name" name="name" value="CI token" maxlength="200"></div>
+    <button class="btn secondary" type="submit">Create a CI token</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

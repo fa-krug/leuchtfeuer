@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Log in the CLI{% endblock %}
+{% block content %}
+<div class="narrow">
+  {% if grant %}
+  <h1>Allow the Leuchtfeuer CLI on {{ grant.name }} to act as {{ me.username }}?</h1>
+  <p>Check that the CLI shows the code <code>{{ code }}</code>. It gets a personal token named <code>{{ grant.name }}</code> with your access{% if me.is_admin %}, including admin actions{% endif %}; you can revoke it on your <a href="/profile#tokens">profile page</a>.</p>
+  <form method="post" action="/cli/device" class="row wrap-row">
+    {{ m.csrf(csrf) }}
+    <input type="hidden" name="user_code" value="{{ code }}">
+    <button class="btn" type="submit" name="decision" value="allow">Allow</button>
+    <button class="btn secondary" type="submit" name="decision" value="deny">Deny</button>
+  </form>
+  {% else %}
+  <h1>Log in the CLI</h1>
+  {% if unknown %}<p class="notice error" role="alert">This code is unknown, expired or already used. Run <code>leuchtfeuer login</code> again for a new one.</p>{% endif %}
+  <form method="get" action="/cli/device" class="stack">
+    <div class="field">
+      <label for="code">The code the CLI shows</label>
+      <input id="code" name="code" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WXYZ-2345" value="{{ code if unknown else '' }}">
+    </div>
+    <div><button class="btn" type="submit">Continue</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

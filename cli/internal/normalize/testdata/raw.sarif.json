@@ -1,0 +1,68 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Bandit",
+          "version": "1.9.4",
+          "properties": {"generatedAt": "x", "buildTimeUtc": "2026-11-13T10:00:00Z"},
+          "rules": [
+            {"id": "B602", "name": "subprocess_popen_with_shell_equals_true", "properties": {"tags": ["security", "external/cwe/cwe-78"]}},
+            {"id": "B999", "name": "unused_rule"},
+            {"id": "B307", "name": "blacklist", "shortDescription": {"text": "Use of possibly insecure function eval."}, "defaultConfiguration": {"level": "warning"}},
+            {"id": "B602", "name": "duplicate declaration"}
+          ]
+        }
+      },
+      "automationDetails": {"id": "bandit/", "guid": "6f2c0e6e-1b9d-4c43-9a43-1f1f0c5d2d3e", "correlationGuid": "aa"},
+      "runGuid": "5a8e3d1c-0000-4000-8000-000000000000",
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "startTimeUtc": "2026-11-13T10:00:00Z",
+          "endTimeUtc": "2026-11-13T10:00:05Z",
+          "machine": "runner-abc-123",
+          "account": "gitlab-runner",
+          "processId": 4711,
+          "workingDirectory": {"uri": "file://@ROOT@/"},
+          "commandLine": "bandit -r @ROOT@",
+          "toolExecutionNotifications": [{"level": "warning", "message": {"text": "skipped @ROOT@/src/broken.py: syntax error"}, "timeUtc": "2026-11-13T10:00:01Z"}]
+        }
+      ],
+      "originalUriBaseIds": {"PROJECTROOT": {"uri": "file://@ROOT@/"}},
+      "properties": {"metrics": {"@ROOT@/src/app.py": {"loc": 12}}},
+      "artifacts": [{"location": {"uri": "file://@ROOT@/src/app.py"}}],
+      "results": [
+        {
+          "ruleId": "B307", "ruleIndex": 2, "level": "warning",
+          "message": {"text": "Use of possibly insecure function - consider using safer ast.literal_eval."},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/app.py", "uriBaseId": "PROJECTROOT", "index": 0}, "region": {"startLine": 14, "startColumn": 12, "endLine": 14, "endColumn": 22}}}],
+          "properties": {"issue_confidence": "HIGH", "issue_severity": "MEDIUM", "scanTimeUtc": "2026-11-13T10:00:02Z"}
+        },
+        {
+          "ruleId": "B602", "ruleIndex": 0,
+          "message": {"text": "subprocess call with shell=True identified, security issue."},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file://@ROOT@/src/app.py"}, "region": {"startLine": 5, "startColumn": 12, "endLine": 5, "endColumn": 48, "snippet": {"text": "    return subprocess.call(cmd, shell=True)\n"}}}}],
+          "properties": {"issue_confidence": "HIGH", "issue_severity": "HIGH"}
+        },
+        {
+          "ruleId": "B307", "ruleIndex": 2,
+          "message": {"text": "Use of possibly insecure function - consider using safer ast.literal_eval."},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "@ROOT@/src/app.py"}, "region": {"startLine": 9, "startColumn": 12, "endLine": 9, "endColumn": 22}}}]
+        },
+        {
+          "ruleId": "B602", "level": "error",
+          "message": {"text": "Excluded file finding."},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file://@ROOT@/generated/gen.py"}, "region": {"startLine": 1}}}]
+        },
+        {
+          "ruleId": "B602", "level": "error",
+          "message": {"text": "Dependency finding."},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "web/node_modules/x/index.py"}, "region": {"startLine": 1}}}]
+        }
+      ]
+    }
+  ]
+}

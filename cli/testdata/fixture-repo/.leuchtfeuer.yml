@@ -1,0 +1,10 @@
+# Fixture configuration for CLI smoke tests.
+version: 1
+paths:
+  exclude: ["build/**"]
+ignore:
+  - rule: "ruff:F841"
+    paths: ["app/**"]
+    reason: fixture keeps an unused variable on purpose
+wait:
+  timeout_seconds: 30

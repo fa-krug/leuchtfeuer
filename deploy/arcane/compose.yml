@@ -1,0 +1,155 @@
+# Leuchtfeuer behind Traefik on an Arcane-managed Docker host (deployed by .github/workflows/deploy.yml).
+#
+# Same services as deploy/compose/docker-compose.yml, but no host port: Traefik (docker provider,
+# entrypoint "web") routes Host(${LEUCHTFEUER_HOST}) to web:8000 over the shared network
+# ${TRAEFIK_NETWORK}. TLS is terminated in front of Traefik (e.g. a Cloudflare tunnel).
+# Every ${…} value comes from the project's .env, set up in Arcane (deploy/arcane/README.md).
+name: leuchtfeuer
+
+x-leuchtfeuer: &leuchtfeuer
+  # Moving tag CI moves to every tested commit on main; deploys pull it (pullPolicy=always) and verify
+  # the running commit through /api/health. To pin, set LEUCHTFEUER_IMAGE in the project's .env to a
+  # commit (:sha-<commit>) or digest (@sha256:<digest>).
+  image: ${LEUCHTFEUER_IMAGE:-ghcr.io/fa-krug/leuchtfeuer/app:main}
+  restart: unless-stopped
+  environment:
+    # Built from POSTGRES_PASSWORD for the bundled db; set DATABASE_URL in the .env for another database.
+    DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://leuchtfeuer:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/leuchtfeuer}
+    LEUCHTFEUER_SECRET_KEY: ${LEUCHTFEUER_SECRET_KEY:?LEUCHTFEUER_SECRET_KEY must be set}
+    LEUCHTFEUER_PREVIOUS_SECRET_KEYS: ${LEUCHTFEUER_PREVIOUS_SECRET_KEYS:-}
+    # The bootstrap admin user (default name admin; without a password the first login is admin / admin
+    # with a forced change) and an optional API token for automation that acts as it.
+    LEUCHTFEUER_ADMIN_USERNAME: ${LEUCHTFEUER_ADMIN_USERNAME:-}
+    LEUCHTFEUER_ADMIN_PASSWORD: ${LEUCHTFEUER_ADMIN_PASSWORD:-}
+    LEUCHTFEUER_ADMIN_TOKEN: ${LEUCHTFEUER_ADMIN_TOKEN:-}
+    # Instance settings, also editable in the web UI: each variable set (not empty) wins and makes that
+    # setting read-only there. Problem links in notifications; defaults to the Traefik host.
+    LEUCHTFEUER_PUBLIC_URL: ${LEUCHTFEUER_PUBLIC_URL:-https://${LEUCHTFEUER_HOST}}
+    LEUCHTFEUER_SMTP_HOST: ${LEUCHTFEUER_SMTP_HOST:-}
+    LEUCHTFEUER_SMTP_PORT: ${LEUCHTFEUER_SMTP_PORT:-}
+    LEUCHTFEUER_SMTP_USERNAME: ${LEUCHTFEUER_SMTP_USERNAME:-}
+    LEUCHTFEUER_SMTP_PASSWORD: ${LEUCHTFEUER_SMTP_PASSWORD:-}
+    LEUCHTFEUER_SMTP_FROM: ${LEUCHTFEUER_SMTP_FROM:-}
+    LEUCHTFEUER_SMTP_STARTTLS: ${LEUCHTFEUER_SMTP_STARTTLS:-}
+    # A problem raised again within this many hours is not delivered again to the same subscription
+    # (default 6, 0: off).
+    LEUCHTFEUER_NOTIFY_COOLDOWN_HOURS: ${LEUCHTFEUER_NOTIFY_COOLDOWN_HOURS:-}
+    # Generated pipelines: registry and download mirrors (empty: the public sources).
+    LEUCHTFEUER_IMAGE_MIRROR: ${LEUCHTFEUER_IMAGE_MIRROR:-}
+    LEUCHTFEUER_DOWNLOAD_MIRROR: ${LEUCHTFEUER_DOWNLOAD_MIRROR:-}
+    # web is only reachable through Traefik on the internal Docker networks, so its forwarded
+    # headers (client IP for rate limiting and audit, https) can be trusted.
+    LEUCHTFEUER_FORWARDED_ALLOW_IPS: ${LEUCHTFEUER_FORWARDED_ALLOW_IPS:-*}
+    # Small host (e.g. Raspberry Pi): keep the process count low.
+    LEUCHTFEUER_WEB_WORKERS: ${LEUCHTFEUER_WEB_WORKERS:-2}
+    LEUCHTFEUER_WORKER_THREADS: ${LEUCHTFEUER_WORKER_THREADS:-2}
+    LEUCHTFEUER_LOG_LEVEL: ${LEUCHTFEUER_LOG_LEVEL:-info}
+  depends_on:
+    db:
+      condition: service_healthy
+  networks:
+    - internal
+  # Webhook targets on this Docker host (e.g. Home Assistant with network_mode: host) are reachable
+  # as http://host.docker.internal:<port>.
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: 20m
+      max-file: "5"
+
+services:
+  db:
+    image: postgres:17.10
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: leuchtfeuer
+      POSTGRES_USER: leuchtfeuer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "leuchtfeuer", "-d", "leuchtfeuer"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    shm_size: 256m
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    <<: *leuchtfeuer
+    command: ["web"]
+    networks:
+      - internal
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-gitops_default}
+      traefik.http.routers.leuchtfeuer.entrypoints: ${TRAEFIK_ENTRYPOINT:-web}
+      traefik.http.routers.leuchtfeuer.rule: Host(`${LEUCHTFEUER_HOST:?LEUCHTFEUER_HOST must be set}`)
+      traefik.http.services.leuchtfeuer.loadbalancer.server.port: "8000"
+      traefik.http.services.leuchtfeuer.loadbalancer.healthcheck.path: /api/health
+      traefik.http.services.leuchtfeuer.loadbalancer.healthcheck.interval: 30s
+
+  worker:
+    <<: *leuchtfeuer
+    command: ["worker"]
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-m", "app", "healthcheck", "--worker"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Optional (COMPOSE_PROFILES=logs): relays error lines of this host's containers, read through Arcane's API,
+  # to Leuchtfeuer's OTLP endpoint (deploy/arcane/README.md, "Logs from this Docker host").
+  logs:
+    image: ${LEUCHTFEUER_CLI_IMAGE:-ghcr.io/fa-krug/leuchtfeuer/cli:main}
+    profiles: ["logs"]
+    restart: unless-stopped
+    command: ["logs", "arcane"]
+    environment:
+      ARCANE_URL: ${ARCANE_URL:-}
+      ARCANE_API_KEY: ${ARCANE_API_KEY:-}
+      ARCANE_ENVIRONMENT: ${ARCANE_ENVIRONMENT:-0}
+      LEUCHTFEUER_URL: http://web:8000
+      LEUCHTFEUER_INGEST_TOKEN: ${LEUCHTFEUER_INGEST_TOKEN:-}
+    depends_on:
+      - web
+    # internal: web; traefik: Arcane, when it shares that network (a public ARCANE_URL works from both).
+    networks:
+      - internal
+      - traefik
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  internal: {}
+  traefik:
+    name: ${TRAEFIK_NETWORK:-gitops_default}
+    external: true
+
+volumes:
+  db-data:

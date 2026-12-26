@@ -1,0 +1,20 @@
+<fieldset class="checks">
+  <legend>Languages and stack</legend>
+  <p class="hint">Pick what the repository contains: the pipeline gets the scans your profile enables for them. Secrets, dependencies, licenses and duplication are scanned in every repository.</p>
+  {% for lang in languages %}
+  <label><input type="checkbox" name="languages" value="{{ lang }}" {% if lang in selected_languages %}checked{% endif %}> {{ language_names.get(lang, lang) if language_names else lang }}</label>
+  {% endfor %}
+</fieldset>
+<details class="disclose">
+  <summary>Existing files <span class="muted">(optional)</span></summary>
+  <div class="field">
+    <label for="current">Your current {{ ci_label }}</label>
+    <textarea id="current" name="current" rows="6" class="mono" spellcheck="false" aria-describedby="current-hint">{{ current_text }}</textarea>
+    <p class="hint" id="current-hint">Paste it to get it back with the Leuchtfeuer jobs merged in: your jobs, comments and settings stay.</p>
+  </div>
+  <div class="field">
+    <label for="config">Your current .leuchtfeuer.yml</label>
+    <textarea id="config" name="config" rows="6" class="mono" spellcheck="false" aria-describedby="config-hint">{{ config_text }}</textarea>
+    <p class="hint" id="config-hint">Kept as it is. With a dast.target the pipeline gets the DAST job.</p>
+  </div>
+</details>

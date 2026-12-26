@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+{{ m.admin_tabs(tab) }}
+<section class="block">
+  <div class="block-head"><h2>Subscriptions for every project</h2></div>
+  <p class="hint">Every event of every project goes to these. Maintainers add their own project's subscriptions on the project page. Each event links to its problem page, <code>{{ public_url or "(the public URL)" }}/problems/&lt;id&gt;</code>.</p>
+  {{ m.subscription_rows(subscriptions, csrf) }}
+  {{ m.subscription_form(csrf, event_types, formats) }}
+</section>
+
+<section class="block" id="home-assistant">
+  <h2>Example: Home Assistant</h2>
+  <p>A phone notification for every event; tapping it opens the problem page. Add a webhook subscription in the JSON format with the URL below, using Home Assistant's LAN address (Leuchtfeuer refuses loopback addresses) and a long random webhook id (<code>openssl rand -hex 24</code>).</p>
+  {{ m.code("ha-url", "Webhook URL", "http://192.168.1.20:8123/api/webhook/leuchtfeuer-<random id>") }}
+  {% set automation %}alias: Leuchtfeuer
+description: A phone notification for every Leuchtfeuer event
+mode: queued
+max: 25
+triggers:
+  - trigger: webhook
+    # The id is the webhook's only protection: use a long random one.
+    webhook_id: "leuchtfeuer-<random id>"
+    allowed_methods: [POST]
+    local_only: true
+actions:
+  - action: notify.mobile_app_<device>
+    data:
+      title: >-
+        {{ "{{" }} trigger.json.project.name {{ "}}" }}: {{ "{{" }} trigger.json.type | replace('_', ' ') {{ "}}" }}
+      message: "{{ "{{" }} trigger.json.summary {{ "}}" }}"
+      data:
+        url: "{{ "{{" }} trigger.json.url {{ "}}" }}"
+        clickAction: "{{ "{{" }} trigger.json.url {{ "}}" }}"
+        tag: "leuchtfeuer-{{ "{{" }} trigger.json.id {{ "}}" }}"
+        group: leuchtfeuer
+{% endset %}
+  {{ m.code("ha-automation", "Automation (Settings, Automations, Edit in YAML)", automation, filename="leuchtfeuer-automation.yaml") }}
+  <p class="hint">Replace <code>&lt;device&gt;</code> with your phone's notify service. Home Assistant can't check the signature, so a secret adds nothing; keep <code>local_only: true</code>.</p>
+</section>
+{% endblock %}

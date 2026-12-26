@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ "Repository added" if added else "Generated files" }}{% endblock %}
+{% block content %}
+{% set repo = setup.repo %}
+{% set github = repo.provider_kind == "github" %}
+<p class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ repo.project_id }}">{{ setup.project_name }}</a> / <a href="/repositories/{{ repo.id }}">{{ repo.path }}</a></p>
+<h1>{{ "Set up " ~ repo.path if added else "Files for " ~ repo.path }}</h1>
+<p>{% if added %}The repository is registered. Do these steps once, then push: the first pipeline marks what it finds as legacy, later ones fail only on new problems.{% else %}Commit the regenerated files. The CI token and the variables stay as they are.{% endif %}</p>
+
+{% if setup.server_warnings %}
+<div class="notice warn server-warning" role="alert">
+  <p>The server address CI gets, <code>{{ setup.server_url }}</code>, probably does not work:</p>
+  <ul>{% for w in setup.server_warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+  <p>{% if me.is_admin %}Set the public URL under <a href="/admin/settings">Admin, Settings</a>{% else %}Ask an admin to set the public URL (Admin, Settings){% endif %} or with the environment variable <code>LEUCHTFEUER_PUBLIC_URL</code>, then generate the files again on the <a href="/repositories/{{ repo.id }}#regenerate">repository page</a>. The variable <code>LEUCHTFEUER_URL</code> and the pre-commit hook use this address.</p>
+</div>
+{% endif %}
+
+{% if setup.warnings %}
+<div class="notice">
+  <ul class="plain">{% for w in setup.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<ol class="steps">
+  {% if setup.token %}
+  <li>
+    <h2>Store the CI token in {{ "GitHub" if github else "GitLab" }}</h2>
+    <p class="notice warn">This token is shown only now. Store it before you leave the page; you can create a new one on the repository page.</p>
+    {{ m.code("ci-token", "CI token", setup.token) }}
+    <p>{% if github %}Set it as the repository secret <code>LEUCHTFEUER_TOKEN</code> and the server's address as the variable <code>LEUCHTFEUER_URL</code> (Settings, Secrets and variables, Actions), or with <code>gh</code>:{% else %}Set it as the masked CI/CD variable <code>LEUCHTFEUER_TOKEN</code> and the server's address as the variable <code>LEUCHTFEUER_URL</code> (Settings, CI/CD, Variables), or with <code>glab</code>:{% endif %}</p>
+    {{ m.code("commands", "Commands", setup.commands | join("\n"), note="The first command asks for the token: paste it there, so it stays out of your shell history.") }}
+    <dl class="pairs">
+      <dt><code>LEUCHTFEUER_TOKEN</code></dt><dd>the token above{% if not github %}, masked{% endif %}</dd>
+      <dt><code>LEUCHTFEUER_URL</code></dt><dd><code>{{ setup.server_url }}</code></dd>
+      {% if not github %}
+      <dt><code>LEUCHTFEUER_GITLAB_TOKEN</code> <span class="muted">(optional)</span></dt>
+      <dd>a GitLab access token with the scope <code>read_api</code>, masked: reports of failed pipelines then include the failed jobs' logs, not only their names. <code>{{ setup.gitlab_token_command }}</code></dd>
+      {% endif %}
+    </dl>
+  </li>
+  {% endif %}
+  <li>
+    <h2>Commit the files</h2>
+    {% for f in setup.files %}
+    {{ m.code(f.anchor, f.path, f.content, filename=f.filename, note=f.note) }}
+    {% endfor %}
+  </li>
+  {% if not github and setup.schedule_cron %}
+  <li>
+    <h2>Create the daily schedule</h2>
+    <p>The daily checks (vulnerable and outdated dependencies, pipeline drift, DAST) run in a scheduled pipeline. In GitLab, open {% if repo.url %}<a href="{{ repo.url }}/-/pipeline_schedules" rel="noopener noreferrer">{{ repo.path }}</a>{% else %}the project{% endif %}, then Build, Pipeline schedules, New schedule:</p>
+    <dl class="pairs">
+      <dt>Description</dt><dd>{{ schedule_name }}</dd>
+      <dt>Interval pattern</dt><dd><code>{{ setup.schedule_cron }}</code>, time zone UTC</dd>
+      <dt>Target branch</dt><dd><code>{{ repo.default_branch }}</code></dd>
+      <dt>Variable</dt><dd><code>LEUCHTFEUER_TRIGGER</code> = <code>schedule</code></dd>
+    </dl>
+    {% if setup.schedule_command %}
+    {{ m.code("schedule-command", "Or with glab", setup.schedule_command, note="The time is UTC.") }}
+    {% endif %}
+  </li>
+  {% endif %}
+  <li>
+    <h2>Push and watch the first pipeline</h2>
+    <p>Activate the pre-commit hook in every clone with <code>sh .githooks/pre-commit install</code>. The repository page shows the scans as they arrive.</p>
+  </li>
+</ol>
+
+<section class="block">
+  <h2>Or let the CLI do it</h2>
+  <p>In a clone of the repository, with the CLI logged in, one command writes {{ "the files" if added else "the regenerated files" }}{% if not github %} and creates the daily schedule (with your <code>GITLAB_TOKEN</code>, scope <code>api</code>){% endif %}. {% if added %}The CI token exists already, so <code>--no-token</code> keeps the command from creating a second one: store the token and <code>LEUCHTFEUER_URL</code> as in the first step.{% else %}<code>--no-token</code> keeps the token the pipeline uses.{% endif %}</p>
+  {{ m.code("init", "Command", setup.init_command) }}
+</section>
+<p><a class="btn secondary" href="/repositories/{{ repo.id }}">Go to the repository</a></p>
+{% endblock %}

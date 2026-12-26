@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Tokens{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+{{ m.admin_tabs(tab) }}
+<section class="block" id="ingest">
+  <div class="block-head"><h2>Ingest tokens</h2></div>
+  <p class="hint">For log relays: they may only send logs to <code>/v1/logs</code>.</p>
+  {% if created %}
+  <p class="notice warn">The token {{ created.name }} is shown only now. Store it in the relay's configuration (<code>LEUCHTFEUER_INGEST_TOKEN</code>).</p>
+  {{ m.code("new-token", "New ingest token: " ~ created.name, created.token) }}
+  {% endif %}
+  {% with token_rows=ingest, show_owner=False, show_scopes=False, revoke_base="/admin/tokens" %}{% include "_token_table.html" %}{% endwith %}
+  <form method="post" action="/admin/tokens" class="row wrap-row">
+    {{ m.csrf(csrf) }}
+    <div class="field inline"><label for="ing-name">Name</label><input id="ing-name" name="name" required maxlength="200" placeholder="pi-logs"></div>
+    <div class="field inline"><label for="ing-exp">Expires <span class="muted">(optional)</span></label><input id="ing-exp" name="expires" type="date"></div>
+    <button class="btn secondary" type="submit">Create an ingest token</button>
+  </form>
+</section>
+<section class="block" id="personal">
+  <div class="block-head"><h2>Personal tokens of all users</h2></div>
+  <p class="hint">They act as their user. Users create and revoke their own on their profile page.</p>
+  {% with token_rows=personal, show_owner=True, show_scopes=True, revoke_base="/admin/tokens" %}{% include "_token_table.html" %}{% endwith %}
+</section>
+{% endblock %}

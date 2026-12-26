@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+{{ m.admin_tabs(tab) }}
+<section class="block">
+  <div class="block-head"><h2>Users</h2></div>
+  <ul class="users">
+    {% for u in users %}
+    <li class="user">
+      <div class="user-head">
+        <strong>{{ u.username }}</strong>
+        {% if u.display_name %}<span class="muted">{{ u.display_name }}</span>{% endif %}
+        {% if u.is_admin %}<span class="tag">admin</span>{% endif %}
+        {% if u.disabled %}<span class="tag bad">disabled</span>{% endif %}
+        {% if u.must_change_password %}<span class="tag muted">must change password</span>{% endif %}
+        {% if u.locked_until %}<span class="tag warn">locked until {{ u.locked_until | when }}</span>{% endif %}
+        {% if u.password_from_env %}<span class="tag muted">password from LEUCHTFEUER_ADMIN_PASSWORD</span>{% endif %}
+      </div>
+      <p class="meta">{% if u.email %}{{ u.email }}. {% endif %}Last login {{ m.time(u.last_login_at) }}.
+        {% if u.memberships %}Projects: {% for ms in u.memberships %}<a href="/projects/{{ ms.project_id }}">{{ ms.project_name }}</a> ({{ ms.role }}){{ ", " if not loop.last }}{% endfor %}{% elif not u.is_admin %}No project.{% endif %}
+      </p>
+      <div class="row wrap-row">
+        <form method="post" action="/admin/users/{{ u.id }}/update">
+          {{ m.csrf(csrf) }}<input type="hidden" name="change" value="{{ 'revoke_admin' if u.is_admin else 'make_admin' }}">
+          <button class="btn small secondary" type="submit">{{ "Remove admin" if u.is_admin else "Make admin" }}</button>
+        </form>
+        <form method="post" action="/admin/users/{{ u.id }}/update" {% if not u.disabled %}data-confirm="Disable {{ u.username }}? Their sessions end and their tokens stop working."{% endif %}>
+          {{ m.csrf(csrf) }}<input type="hidden" name="change" value="{{ 'enable' if u.disabled else 'disable' }}">
+          <button class="btn small {{ 'secondary' if u.disabled else 'danger' }}" type="submit">{{ "Enable" if u.disabled else "Disable" }}</button>
+        </form>
+        <details class="disclose small">
+          <summary>Name and e-mail</summary>
+          <form method="post" action="/admin/users/{{ u.id }}/profile" class="row wrap-row">
+            {{ m.csrf(csrf) }}
+            <div class="field inline"><label for="dn-{{ u.id }}">Display name</label><input id="dn-{{ u.id }}" name="display_name" maxlength="200" value="{{ u.display_name or '' }}"></div>
+            <div class="field inline"><label for="em-{{ u.id }}">E-mail</label><input id="em-{{ u.id }}" name="email" type="email" maxlength="320" value="{{ u.email or '' }}" autocapitalize="none" spellcheck="false"></div>
+            <button class="btn small" type="submit">Save</button>
+          </form>
+          <p class="hint">Personal notifications go to this address. Empty clears it.</p>
+        </details>
+        {% if not u.password_from_env %}
+        <details class="disclose small">
+          <summary>Set a password</summary>
+          <form method="post" action="/admin/users/{{ u.id }}/password" class="row wrap-row">
+            {{ m.csrf(csrf) }}
+            <div class="field inline"><label for="pw-{{ u.id }}">New password</label><input id="pw-{{ u.id }}" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="256"></div>
+            <button class="btn small" type="submit">Set password</button>
+          </form>
+          <p class="hint">The user changes it at the next login. Their sessions end.</p>
+        </details>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+<section class="block">
+  <h2>Add a user</h2>
+  <form method="post" action="/admin/users" class="stack narrow-form">
+    {{ m.csrf(csrf) }}
+    <div class="field"><label for="u-name">User name</label><input id="u-name" name="username" required maxlength="100" autocapitalize="none" spellcheck="false"></div>
+    <div class="field"><label for="u-display">Display name <span class="muted">(optional)</span></label><input id="u-display" name="display_name" maxlength="200"></div>
+    <div class="field"><label for="u-email">E-mail <span class="muted">(optional)</span></label><input id="u-email" name="email" type="email" maxlength="320"></div>
+    <div class="field"><label for="u-pw">Initial password</label><input id="u-pw" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="256" aria-describedby="u-pw-hint">
+      <p class="hint" id="u-pw-hint">At least 12 characters. The user replaces it at the first login.</p></div>
+    <label class="check"><input type="checkbox" name="is_admin" value="true"> Admin</label>
+    <div><button class="btn" type="submit">Add user</button></div>
+  </form>
+  <p class="hint">Project memberships are managed on each project's page.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,30 @@
+# Used by CI: the values a parent chart sets when it embeds Leuchtfeuer as a subchart: a fixed name,
+# all secrets from the parent's Secret (admin password and token for its automation), a Gateway API
+# HTTPRoute, an explicit public URL, a named bootstrap admin.
+fullnameOverride: quality
+existingSecret: parent-leuchtfeuer
+existingSecretKeys:
+  databaseUrl: LEUCHTFEUER_DATABASE_URL
+  secretKey: LEUCHTFEUER_SECRET_KEY
+  adminPassword: LEUCHTFEUER_ADMIN_PASSWORD
+  adminToken: LEUCHTFEUER_ADMIN_TOKEN
+  smtpPassword: SMTP_PASSWORD
+publicUrl: https://quality.example.com/
+adminUsername: platform-admin
+smtp:
+  host: smtp.example.com
+serviceAccount:
+  create: false
+  name: parent
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: gateway
+      namespace: gateway-system
+      sectionName: https
+  hostnames:
+    - quality.example.com
+web:
+  replicaCount: 1
+  podDisruptionBudget:
+    enabled: false

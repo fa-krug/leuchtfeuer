@@ -1,0 +1,30 @@
+{
+    "version": "1.1.414",
+    "time": "1794584385692",
+    "generalDiagnostics": [
+        {
+            "file": "/work/repo/app.py",
+            "severity": "error",
+            "message": "Type \"Literal['a']\" is not assignable to declared type \"int\"\n  \"Literal['a']\" is not assignable to \"int\"",
+            "range": {
+                "start": {
+                    "line": 5,
+                    "character": 13
+                },
+                "end": {
+                    "line": 5,
+                    "character": 16
+                }
+            },
+            "rule": "reportAssignmentType"
+        }
+    ],
+    "summary": {
+        "filesAnalyzed": 1,
+        "errorCount": 1,
+        "warningCount": 0,
+        "informationCount": 0,
+        "timeInSec": 0.397
+    }
+}
+

@@ -1,0 +1,21 @@
+{# The top of every project tab: name, role, gate, the tabs. Needs project, role, maintainer, tab. #}
+{% import "macros.html" as m %}
+<p class="crumbs"><a href="/">Projects</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ project.name }}</h1>
+    <p class="meta">
+      {% if project.owner %}{{ project.owner }}. {% endif %}
+      Your role: {{ role }}.
+      {% if project.last_gate_status %}{{ m.gate(project.last_gate_status) }} {{ m.time(project.last_gate_at) }}{% endif %}
+    </p>
+    {% if project.description %}<p>{{ project.description }}</p>{% endif %}
+  </div>
+  {% if maintainer %}<a class="btn{{ ' secondary' if tab != 'overview' }}" href="/projects/{{ project.id }}/repositories/new">Add a repository</a>{% endif %}
+</div>
+<nav class="tabs project-tabs" aria-label="Project">
+  <a href="/projects/{{ project.id }}" {% if tab == "overview" %}aria-current="page"{% endif %}>Overview</a>
+  <a href="/projects/{{ project.id }}/problems" {% if tab == "problems" %}aria-current="page"{% endif %}>Problems</a>
+  <a href="/projects/{{ project.id }}/findings" {% if tab == "findings" %}aria-current="page"{% endif %}>Findings</a>
+  <a href="/projects/{{ project.id }}/settings" {% if tab == "settings" %}aria-current="page"{% endif %}>Settings</a>
+</nav>

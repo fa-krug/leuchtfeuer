@@ -1,0 +1,50 @@
+# Used by CI (helm lint / helm template): production-like setup with an external PostgreSQL, email
+# notifications and a restricted notification egress.
+database:
+  url: postgresql+psycopg://leuchtfeuer:ci-only@postgres.example.internal:5432/leuchtfeuer
+secretKey: ci-only-not-a-real-secret-0123456789abcdef
+adminToken: ci-only-not-a-real-admin-token-0123456789abcdef
+adminPassword: ci-only-not-a-real-admin-password
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+smtp:
+  host: smtp.example.com
+  username: leuchtfeuer@example.com
+  password: ci-only-not-a-real-smtp-password
+  from: Leuchtfeuer <leuchtfeuer@example.com>
+  port: 465
+  starttls: false
+notifications:
+  cooldownHours: 0
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: leuchtfeuer.example.com
+  tls:
+    - secretName: leuchtfeuer-tls
+      hosts:
+        - leuchtfeuer.example.com
+networkPolicy:
+  enabled: true
+  databaseEgress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.0/24
+      ports:
+        - port: 5432
+          protocol: TCP
+  notificationEgress:
+    - ports:
+        - port: 443
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 10.30.0.25/32
+      ports:
+        - port: 587
+          protocol: TCP
+
+mirrors:
+  image: registry.internal/mirror
+  download: https://mirror.internal/github

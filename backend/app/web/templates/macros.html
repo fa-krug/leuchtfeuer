@@ -1,0 +1,134 @@
+{% macro beacon() -%}
+<svg class="beacon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path class="beacon-light" d="M12 2.5a3 3 0 0 1 3 3V7H9V5.5a3 3 0 0 1 3-3z"/><path class="beacon-rays" d="M2 4.5l5 2.2v1.6L2 10.5zM22 4.5l-5 2.2v1.6l5 2.2z"/><path class="beacon-tower" d="M9.2 8.5h5.6l1.7 13H7.5z"/></svg>
+{%- endmacro %}
+
+{% macro csrf(token) -%}
+<input type="hidden" name="{{ csrf_field }}" value="{{ token }}">
+{%- endmacro %}
+
+{% macro sid(value) -%}
+<code class="id" title="{{ value }}">{{ value | short }}</code>
+{%- endmacro %}
+
+{% macro time(value) -%}
+{% if value %}<time datetime="{{ value | iso }}" title="{{ value | when }}">{{ value | when }}</time>{% else %}<span class="muted">never</span>{% endif %}
+{%- endmacro %}
+
+{% macro grades(values, compact=False) -%}
+<ul class="grades{{ ' compact' if compact }}" aria-label="KPI grades">
+  {% for key in kpis %}
+  {% set k = values.get(key) %}
+  {% set g = k.grade if k and k.grade else None %}
+  <li class="grade g-{{ g or 'none' }}" title="{{ kpi_labels[key] }}: {{ g or 'no data' }}">
+    <span class="grade-letter">{{ g or '–' }}</span>
+    <span class="grade-name">{% if compact %}{{ kpi_short[key] }}{% else %}{{ kpi_labels[key] }}{% endif %}</span>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro gate(status) -%}
+{% if status == "passed" %}<span class="tag ok">Gate passed</span>
+{% elif status == "failed" %}<span class="tag bad">Gate failed</span>
+{% elif status %}<span class="tag">Gate {{ status | label }}</span>
+{% else %}<span class="tag muted">No scan yet</span>{% endif %}
+{%- endmacro %}
+
+{% macro state(value) -%}
+<span class="tag state-{{ value }}">{{ {"open": "Open", "fixed": "Fixed", "dismissed": "Dismissed", "triaged": "Triaged"}.get(value, value | label) }}</span>
+{%- endmacro %}
+
+{% macro severity(value) -%}
+<span class="sev sev-{{ value }}">{{ value }}</span>
+{%- endmacro %}
+
+{% macro code(id, title, text, filename=None, note=None, share=False) -%}
+<section class="code-block" aria-labelledby="{{ id }}-title">
+  <div class="code-head">
+    <h3 id="{{ id }}-title">{{ title }}</h3>
+    <div class="code-actions">
+      <button type="button" class="btn small" data-copy="{{ id }}">Copy</button>
+      {% if share %}<button type="button" class="btn small secondary" data-share="{{ id }}">Share</button>{% endif %}
+      {% if filename %}<button type="button" class="btn small secondary" data-download="{{ id }}" data-filename="{{ filename }}">Download</button>{% endif %}
+    </div>
+  </div>
+  {% if note %}<p class="code-note">{{ note }}</p>{% endif %}
+  {% if caller is defined %}{{ caller() }}{% endif %}
+  <pre id="{{ id }}" class="code" tabindex="0">{{ text }}</pre>
+</section>
+{%- endmacro %}
+
+{% macro admin_tabs(tab) -%}
+<nav class="tabs" aria-label="Admin">
+  {% for key, name in [("users", "Users"), ("notifications", "Notifications"), ("tokens", "Tokens"), ("settings", "Settings")] %}
+  <a href="/admin/{{ key }}" {% if tab == key %}aria-current="page"{% endif %}>{{ name }}</a>
+  {% endfor %}
+</nav>
+{%- endmacro %}
+
+{% macro event_types_field(event_types, selected=()) -%}
+<fieldset class="checks">
+  <legend>Events <span class="muted">(none ticked: every event)</span></legend>
+  {% for t in event_types %}
+  <label><input type="checkbox" name="event_types" value="{{ t }}" {% if t in selected %}checked{% endif %}> {{ t | label }}</label>
+  {% endfor %}
+</fieldset>
+{%- endmacro %}
+
+{% macro subscription_rows(subscriptions, csrf_token) -%}
+{% if subscriptions %}
+<table class="list">
+  <thead><tr><th>Name</th><th>Where</th><th>Events</th><th>State</th><th><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>
+  {% for s in subscriptions %}
+  <tr>
+    <td data-label="Name">{{ s.name or "(unnamed)" }}</td>
+    <td data-label="Where">
+      {% if s.kind == "webhook" %}{{ s.format }} webhook <span class="break">{{ (s.url or "").split("?")[0] }}</span>
+        {% if s.secret_set %}<span class="tag muted">secret set</span>{% endif %}
+        {% for h in s.header_names %}<span class="tag muted">{{ h }} set</span>{% endfor %}
+      {% elif s.personal and not s.email %}personal e-mail of {{ s.owner or "a user" }}
+      {% else %}e-mail {{ s.email or "(no address)" }}{% if s.personal %} <span class="tag muted">personal{% if s.owner %}: {{ s.owner }}{% endif %}</span>{% endif %}{% endif %}
+    </td>
+    <td data-label="Events">{{ s.event_types | map("replace", "_", " ") | join(", ") if s.event_types else "every event" }}</td>
+    <td data-label="State">{% if s.enabled %}<span class="tag ok">Active</span>{% else %}<span class="tag muted">Paused</span>{% endif %}</td>
+    <td class="actions">
+      <form method="post" action="/subscriptions/{{ s.id }}/toggle">{{ csrf(csrf_token) }}<button class="btn small secondary" type="submit">{{ "Pause" if s.enabled else "Enable" }}</button></form>
+      <form method="post" action="/subscriptions/{{ s.id }}/delete" data-confirm="Delete the subscription {{ s.name or s.id | short }}?">{{ csrf(csrf_token) }}<button class="btn small danger" type="submit">Delete</button></form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No subscription yet.</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro subscription_form(csrf_token, event_types, formats, project_id="") -%}
+<details class="disclose">
+  <summary>Add a subscription</summary>
+  <form method="post" action="/subscriptions" class="stack">
+    {{ csrf(csrf_token) }}
+    <input type="hidden" name="project_id" value="{{ project_id }}">
+    <div class="field"><label for="sub-name{{ project_id }}">Name</label><input id="sub-name{{ project_id }}" name="name" maxlength="200" placeholder="home-assistant"></div>
+    <fieldset class="choice">
+      <legend>Send to</legend>
+      <label><input type="radio" name="kind" value="webhook" checked> Webhook</label>
+      <label><input type="radio" name="kind" value="email"> E-mail</label>
+    </fieldset>
+    <div class="field"><label for="sub-url{{ project_id }}">Webhook URL</label><input id="sub-url{{ project_id }}" name="url" type="url" maxlength="2000" placeholder="https://hooks.example.com/leuchtfeuer"></div>
+    <div class="field"><label for="sub-format{{ project_id }}">Format</label>
+      <select id="sub-format{{ project_id }}" name="format">{% for key, name in formats.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="sub-secret{{ project_id }}">Secret</label><input id="sub-secret{{ project_id }}" name="secret" type="password" autocomplete="off" maxlength="1000">
+      <p class="hint">json and GitHub: the key of X-Leuchtfeuer-Signature. GitLab: the pipeline trigger token. Write-only.</p></div>
+    <div class="field"><label for="sub-headers{{ project_id }}">Headers</label><textarea id="sub-headers{{ project_id }}" name="headers" rows="2" placeholder="Authorization: Bearer …"></textarea>
+      <p class="hint">One Name: value per line. Write-only.</p></div>
+    <div class="field"><label for="sub-ref{{ project_id }}">GitLab ref</label><input id="sub-ref{{ project_id }}" name="ref" maxlength="255" placeholder="main">
+      <p class="hint">Only for the GitLab pipeline trigger: the branch the pipeline runs on.</p></div>
+    <div class="field"><label for="sub-email{{ project_id }}">E-mail address</label><input id="sub-email{{ project_id }}" name="email" type="email" maxlength="320"></div>
+    {{ event_types_field(event_types) }}
+    <div><button class="btn" type="submit">Add subscription</button></div>
+  </form>
+</details>
+{%- endmacro %}

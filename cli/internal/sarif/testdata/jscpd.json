@@ -1,0 +1,185 @@
+{
+  "duplicates": [
+    {
+      "firstFile": {
+        "end": 8,
+        "endLoc": {
+          "column": 20,
+          "line": 8,
+          "position": 130
+        },
+        "name": "app.py",
+        "start": 1,
+        "startLoc": {
+          "column": 0,
+          "line": 1,
+          "position": 0
+        }
+      },
+      "format": "python",
+      "fragment": "import os\nimport subprocess\n\n\ndef run(cmd: str) -> int:\n    x: int = \"a\"\n    subprocess.call(cmd, shell=True)\n    return eval(cmd)",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 8,
+        "endLoc": {
+          "column": 20,
+          "line": 8,
+          "position": 130
+        },
+        "name": "app2.py",
+        "start": 1,
+        "startLoc": {
+          "column": 0,
+          "line": 1,
+          "position": 0
+        }
+      },
+      "tokens": 35
+    },
+    {
+      "firstFile": {
+        "end": 8,
+        "endLoc": {
+          "column": 20,
+          "line": 8,
+          "position": 130
+        },
+        "name": "app.py",
+        "start": 1,
+        "startLoc": {
+          "column": 0,
+          "line": 1,
+          "position": 0
+        }
+      },
+      "format": "python",
+      "fragment": "import os\nimport subprocess\n\n\ndef run(cmd: str) -> int:\n    x: int = \"a\"\n    subprocess.call(cmd, shell=True)\n    return eval(cmd)",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 16,
+        "endLoc": {
+          "column": 20,
+          "line": 16,
+          "position": 261
+        },
+        "name": "app2.py",
+        "start": 9,
+        "startLoc": {
+          "column": 0,
+          "line": 9,
+          "position": 131
+        }
+      },
+      "tokens": 35
+    },
+    {
+      "firstFile": {
+        "end": 17,
+        "endLoc": {
+          "column": 12,
+          "line": 17,
+          "position": 352
+        },
+        "name": "complex.py",
+        "start": 1,
+        "startLoc": {
+          "column": 0,
+          "line": 1,
+          "position": 0
+        }
+      },
+      "format": "python",
+      "fragment": "def f(a, b, c, d):\n    if a:\n        if b:\n            return 1\n        elif c:\n            return 2\n        elif d:\n            return 3\n    for i in range(10):\n        if i and a or b and c or d:\n            continue\n        while a and b:\n            if c or d:\n                break\n    if a or b or c or d or a and b:\n        return 4\n    return 5",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 17,
+      "secondFile": {
+        "end": 17,
+        "endLoc": {
+          "column": 12,
+          "line": 17,
+          "position": 352
+        },
+        "name": "dup1.py",
+        "start": 1,
+        "startLoc": {
+          "column": 0,
+          "line": 1,
+          "position": 0
+        }
+      },
+      "tokens": 78
+    },
+    {
+      "firstFile": {
+        "end": 17,
+        "endLoc": {
+          "column": 12,
+          "line": 17,
+          "position": 352
+        },
+        "name": "complex.py",
+        "start": 1,
+        "startLoc": {
+          "column": 0,
+          "line": 1,
+          "position": 0
+        }
+      },
+      "format": "python",
+      "fragment": "def f(a, b, c, d):\n    if a:\n        if b:\n            return 1\n        elif c:\n            return 2\n        elif d:\n            return 3\n    for i in range(10):\n        if i and a or b and c or d:\n            continue\n        while a and b:\n            if c or d:\n                break\n    if a or b or c or d or a and b:\n        return 4\n    return 5",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 17,
+      "secondFile": {
+        "end": 17,
+        "endLoc": {
+          "column": 12,
+          "line": 17,
+          "position": 352
+        },
+        "name": "dup2.py",
+        "start": 1,
+        "startLoc": {
+          "column": 0,
+          "line": 1,
+          "position": 0
+        }
+      },
+      "tokens": 78
+    }
+  ],
+  "statistics": {
+    "detectionDate": "2026-11-13T15:39:58.325Z",
+    "formats": {
+      "python": {
+        "clones": 4,
+        "duplicatedLines": 50,
+        "duplicatedTokens": 226,
+        "lines": 75,
+        "newClones": 0,
+        "newDuplicatedLines": 0,
+        "percentage": 66.66666666666666,
+        "percentageTokens": 66.66666666666666,
+        "sources": 5,
+        "tokens": 339
+      }
+    },
+    "total": {
+      "clones": 4,
+      "duplicatedLines": 50,
+      "duplicatedTokens": 226,
+      "lines": 75,
+      "newClones": 0,
+      "newDuplicatedLines": 0,
+      "percentage": 66.66666666666666,
+      "percentageTokens": 66.66666666666666,
+      "sources": 5,
+      "tokens": 339
+    }
+  }
+}

@@ -1,0 +1,140 @@
+# Continuous deployment to Arcane (https://getarcane.app) behind Traefik (deploy/arcane/compose.yml).
+#
+# Runs only when the repository variable DEPLOY_ENABLED is "true". The server addresses are the repository
+# secrets ARCANE_URL and LEUCHTFEUER_PUBLIC_URL, which keeps them out of the repository and its public logs.
+# No credentials: the job authenticates with its GitHub OIDC token through Arcane's workload identity
+# federation (issuer token.actions.githubusercontent.com, audience ARCANE_URL, subject
+# "…:ref:refs/heads/main" → role Deployer). The Deployer role may pull and redeploy existing projects,
+# so an admin sets the Arcane project "leuchtfeuer" up in Arcane (deploy/arcane/README.md).
+#
+# Runs after the "ci" workflow succeeded for a push to main (ci pushes ghcr.io/<owner>/leuchtfeuer/app
+# with the tags sha-<commit> and main), or manually on main. ci builds only images that changed: without a
+# new app or cli image there is nothing to deploy, and a manual run deploys the current :main. Each
+# deployment is recorded as a GitHub deployment of "production" (repository → Deployments) via the
+# Deployments API. The job deliberately has no `environment:` key: that would change the OIDC subject to "…:environment:production".
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only check access and show what would happen
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  ARCANE_URL: ${{ secrets.ARCANE_URL }}
+  LEUCHTFEUER_PUBLIC_URL: ${{ secrets.LEUCHTFEUER_PUBLIC_URL }}
+
+jobs:
+  deploy:
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+      deployments: write
+      id-token: write # GitHub OIDC token for Arcane's workload identity federation
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Find the image to deploy (ghcr :main must be this commit's)
+        id: image
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/leuchtfeuer"
+          image="${registry}/app"
+          digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -er .digest; }
+          # Succeeds when the tag exists; any error other than "not found" fails the job.
+          exists() {
+            local err
+            if err=$(docker buildx imagetools inspect "$1" 2>&1 >/dev/null); then return 0; fi
+            case "$err" in *"not found"*) return 1 ;; esac
+            echo "::error::cannot read $1: $err"; exit 1
+          }
+          revision="$SHA"
+          if exists "${image}:sha-${SHA}"; then
+            sha_digest=$(digest "${image}:sha-${SHA}")
+          else
+            # ci built no app image for this commit: :main is still the right one, from an earlier commit.
+            if [ "$GITHUB_EVENT_NAME" = workflow_run ] && ! exists "${registry}/cli:sha-${SHA}"; then
+              echo "::notice::ci built no new app or cli image for ${SHA}; nothing to deploy."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sha_digest=$(digest "${image}:main")
+            revision=$(docker buildx imagetools inspect "${image}@${sha_digest}" --format '{{json .Image}}' |
+              jq -er '."linux/amd64".config.Labels."org.opencontainers.image.revision"')
+          fi
+          echo "revision=${revision}" >> "$GITHUB_OUTPUT"
+          main_digest=$(digest "${image}:main")
+          if [ "$sha_digest" != "$main_digest" ]; then
+            echo "::notice::${image}:main already points to a newer build; that build's deploy run takes over."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "ref=${image}@${sha_digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub deployment
+        id: deployment
+        if: steps.image.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: |
+          set -euo pipefail
+          id=$(jq -n --arg ref "$SHA" --arg image "$IMAGE_REF" \
+              '{ref: $ref, environment: "production", auto_merge: false, required_contexts: [],
+                production_environment: true, description: ("Arcane: " + $image)}' \
+            | gh api "repos/${GITHUB_REPOSITORY}/deployments" --input - --jq .id)
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
+          gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses" -f state=in_progress \
+            -f log_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > /dev/null
+
+      - name: Deploy to Arcane and verify the rollout
+        if: steps.image.outputs.skip != 'true'
+        env:
+          ARCANE_ENVIRONMENT_ID: ${{ vars.ARCANE_ENVIRONMENT_ID || '0' }}
+          ARCANE_PROJECT: ${{ vars.ARCANE_PROJECT || 'leuchtfeuer' }}
+          EXPECTED_REVISION: ${{ steps.image.outputs.revision }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: python3 deploy/arcane/arcane_deploy.py deploy
+
+      - name: Report deployment status to GitHub
+        if: always() && steps.deployment.outputs.id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+          ID: ${{ steps.deployment.outputs.id }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/deployments/${ID}/statuses" -f state="$STATE" \
+            -F auto_inactive=true \
+            -f log_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > /dev/null

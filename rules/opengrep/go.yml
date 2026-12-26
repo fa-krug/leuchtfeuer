@@ -1,0 +1,97 @@
+# Leuchtfeuer starter rules for Go. SPDX-License-Identifier: LicenseRef-Proprietary
+# Copyright (c) 2026 Sascha Krug. See LICENSE in this directory.
+rules:
+  - id: leuchtfeuer.go.sql-string-formatting
+    languages: [go]
+    severity: ERROR
+    message: >-
+      SQL built with fmt.Sprintf or string concatenation is vulnerable to SQL injection. Use
+      placeholders ($1 / ?) and pass the values as arguments.
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$QUERY(fmt.Sprintf($FMT, ...), ...)
+          - pattern: $DB.$QUERY($CTX, fmt.Sprintf($FMT, ...), ...)
+          - pattern: $DB.$QUERY("..." + $X, ...)
+          - pattern: $DB.$QUERY($CTX, "..." + $X, ...)
+          - patterns:
+              - pattern-inside: |
+                  $SQL := fmt.Sprintf($FMT, ...)
+                  ...
+              - pattern-either:
+                  - pattern: $DB.$QUERY($SQL, ...)
+                  - pattern: $DB.$QUERY($CTX, $SQL, ...)
+          - patterns:
+              - pattern-inside: |
+                  $SQL := "..." + $X
+                  ...
+              - pattern-either:
+                  - pattern: $DB.$QUERY($SQL, ...)
+                  - pattern: $DB.$QUERY($CTX, $SQL, ...)
+      - metavariable-regex:
+          metavariable: $QUERY
+          regex: ^(Query|QueryRow|Exec|QueryContext|QueryRowContext|ExecContext|Prepare|PrepareContext|Raw|Select|Get)$
+    metadata:
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "8.6"
+
+  - id: leuchtfeuer.go.tls-insecure-skip-verify
+    languages: [go]
+    severity: ERROR
+    message: >-
+      InsecureSkipVerify disables TLS certificate verification and allows man-in-the-middle
+      attacks. Configure RootCAs instead.
+    pattern-either:
+      - pattern: |
+          tls.Config{..., InsecureSkipVerify: true, ...}
+      - pattern: |
+          &tls.Config{..., InsecureSkipVerify: true, ...}
+      - pattern: $CFG.InsecureSkipVerify = true
+    metadata:
+      cwe: ["CWE-295: Improper Certificate Validation"]
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+
+  - id: leuchtfeuer.go.weak-hash
+    languages: [go]
+    severity: WARNING
+    message: >-
+      MD5 and SHA-1 are broken for security purposes. Use crypto/sha256 or better; for
+      passwords use golang.org/x/crypto/argon2 or bcrypt.
+    pattern-either:
+      - pattern: md5.New()
+      - pattern: md5.Sum(...)
+      - pattern: sha1.New()
+      - pattern: sha1.Sum(...)
+    metadata:
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+
+  - id: leuchtfeuer.go.exec-shell
+    languages: [go]
+    severity: ERROR
+    message: >-
+      A variable command string is executed through a shell ("sh -c"). Call the program
+      directly with exec.Command(name, args...) instead.
+    patterns:
+      - pattern-either:
+          - pattern: exec.Command($SH, "-c", $CMD, ...)
+          - pattern: exec.CommandContext($CTX, $SH, "-c", $CMD, ...)
+      - metavariable-regex:
+          metavariable: $SH
+          regex: ^"(/bin/|/usr/bin/)?(sh|bash|zsh|dash)"$
+      - pattern-not: exec.Command($SH, "-c", "...", ...)
+      - pattern-not: exec.CommandContext($CTX, $SH, "-c", "...", ...)
+    metadata:
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "8.8"

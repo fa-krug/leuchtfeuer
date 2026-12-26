@@ -1,0 +1,15 @@
+# Leuchtfeuer scans itself. Policy (gates, thresholds, severities) lives on the server.
+# Schema: contracts/leuchtfeuer-config.schema.json
+version: 1
+paths:
+  exclude:
+    - "**/dist/**"
+    - "**/.venv/**"
+    - "**/testdata/**"            # intentionally vulnerable CLI fixtures
+    - "rules/tests/**"            # intentionally vulnerable rule test cases
+    - ".claude/skills/**"
+    - ".agents/skills/**"
+reports:
+  junit: ["reports/backend-junit.xml"]
+  coverage:
+    - {format: cobertura, path: reports/backend-coverage.xml}

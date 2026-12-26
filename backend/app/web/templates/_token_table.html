@@ -1,0 +1,25 @@
+{% if token_rows %}
+<table class="list">
+  <thead><tr><th>Name</th>{% if show_owner %}<th>User</th>{% endif %}<th>Starts with</th>{% if show_scopes %}<th>Scopes</th>{% endif %}<th>Created</th><th>Last used</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>
+  {% for t in token_rows %}
+  <tr>
+    <td data-label="Name">{{ t.name }}</td>
+    {% if show_owner %}<td data-label="User">{{ t.username or "(none)" }}</td>{% endif %}
+    <td data-label="Starts with"><code>{{ t.prefix }}</code></td>
+    {% if show_scopes %}<td data-label="Scopes">{{ t.scopes | join(", ") }}</td>{% endif %}
+    <td data-label="Created">{{ m.time(t.created_at) }}</td>
+    <td data-label="Last used">{{ m.time(t.last_used_at) }}</td>
+    <td data-label="Expires">{% if t.expires_at %}{{ m.time(t.expires_at) }}{% else %}<span class="muted">never</span>{% endif %}</td>
+    <td class="actions">
+      <form method="post" action="{{ revoke_base }}/{{ t.id }}/revoke" data-confirm="Revoke the token {{ t.name }}? Requests with it fail from now on.">
+        {{ m.csrf(csrf) }}<button class="btn small danger" type="submit">Revoke</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No token.</p>
+{% endif %}

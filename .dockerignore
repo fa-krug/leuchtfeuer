@@ -1,0 +1,38 @@
+# Build context is the repository root for images/*/Dockerfile.
+# Keep it small and free of secrets.
+.git
+.gitignore
+.github
+.claude
+.agents
+skills
+docs
+deploy
+**/.env
+**/.env.*
+
+# Python
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.coverage
+**/htmlcov
+backend/tests
+
+# Go
+cli/dist
+cli/bin
+
+# Scan and build outputs at the root
+/reports
+/*.sarif
+/sbom*.json
+/*.tgz
+
+# Editors and OS
+**/.idea
+**/.vscode
+**/.DS_Store

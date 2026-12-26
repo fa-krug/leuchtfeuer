@@ -1,0 +1,47 @@
+{% import "macros.html" as m %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}Leuchtfeuer{% endblock %} – Leuchtfeuer</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css?v={{ version }}">
+<script src="/static/app.js?v={{ version }}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/">{{ m.beacon() }}<span>Leuchtfeuer</span></a>
+    {% if me %}
+    <nav class="main-nav" aria-label="Main">
+      <a href="/" {% if section == "overview" %}aria-current="page"{% endif %}>Overview</a>
+      <a href="/inbox" {% if section == "inbox" %}aria-current="page"{% endif %}>Inbox{% if open_problems %} <span class="badge" title="{{ open_problems }} open {{ 'problem' if open_problems == 1 else 'problems' }}"><span class="sr-only">(</span>{{ open_problems if open_problems < 1000 else "999+" }}<span class="sr-only"> open)</span></span>{% endif %}</a>
+      {% if me.is_admin %}<a href="/admin/users" {% if section == "admin" %}aria-current="page"{% endif %}>Admin</a>{% endif %}
+    </nav>
+    <details class="menu">
+      <summary><span class="sr-only">Account of </span>{{ me.username }}</summary>
+      <div class="menu-body">
+        <a href="/profile">Profile and tokens</a>
+        <a href="/password">Change password</a>
+        <form method="post" action="/logout">
+          {{ m.csrf(csrf) }}
+          <button type="submit" class="link">Log out</button>
+        </form>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+</header>
+{% if flash %}
+<div class="flash flash-{{ flash.kind }}" role="{{ 'alert' if flash.kind == 'error' else 'status' }}"><p>{{ flash.text }}</p></div>
+{% endif %}
+<main id="main" class="wrap">
+{% block content %}{% endblock %}
+</main>
+<footer class="foot wrap">Leuchtfeuer {{ version }}</footer>
+</body>
+</html>

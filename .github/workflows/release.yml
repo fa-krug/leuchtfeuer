@@ -1,0 +1,122 @@
+# GitHub Release of the CLI for version tags (vX.Y.Z, vX.Y.Z-rc.N as a prerelease): one archive per
+# platform, leuchtfeuer_<version>_<os>_<arch>.tar.gz (.zip for Windows) with the binary, LICENSE and the
+# CLI's README, plus checksums.txt (sha256) signed keyless with cosign (checksums.txt.cosign.bundle).
+# install.sh at the repository root installs from these assets.
+#
+# The same tag runs the "ci" workflow, which publishes the images and the Helm chart; this workflow
+# only builds and releases the CLI, with the ldflags of `make -C cli build` (version without the "v",
+# like the CLI the app image serves). Actions are pinned by commit SHA like in ci.yml.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # renovate: datasource=github-releases depName=sigstore/cosign
+  COSIGN_VERSION: v2.6.5
+  PLATFORMS: linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+
+jobs:
+  cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # create the release
+      id-token: write # keyless cosign signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - name: Version from the tag
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
+            { echo "::error::tag $REF_NAME is not vX.Y.Z or vX.Y.Z-<pre>"; exit 1; }
+          {
+            echo "VERSION=${REF_NAME#v}"
+            # Build date and archive times from the commit, so a rebuild of the tag gives the same bytes.
+            echo "EPOCH=$(git log -1 --format=%ct)"
+            echo "DATE=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_ENV"
+      - name: Test
+        run: make -C cli lint test
+      - name: Build
+        run: make -C cli build PLATFORMS="$PLATFORMS" VERSION="$VERSION" COMMIT="$GITHUB_SHA" DATE="$DATE"
+      - name: Package
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          for p in $PLATFORMS; do
+            os=${p%/*} arch=${p#*/} ext=
+            [ "$os" != windows ] || ext=.exe
+            stage="$RUNNER_TEMP/stage/${os}_${arch}"
+            mkdir -p "$stage"
+            install -m 0755 "cli/dist/leuchtfeuer-${os}-${arch}${ext}" "$stage/leuchtfeuer${ext}"
+            install -m 0644 LICENSE "$stage/LICENSE"
+            install -m 0644 cli/README.md "$stage/README.md"
+            touch -d "@$EPOCH" "$stage"/*
+            name="leuchtfeuer_${VERSION}_${os}_${arch}"
+            if [ "$os" = windows ]; then
+              (cd "$stage" && zip -q -X "$out/$name.zip" "leuchtfeuer${ext}" LICENSE README.md)
+            else
+              tar -C "$stage" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$EPOCH" \
+                -cf - leuchtfeuer LICENSE README.md | gzip -9n > "$out/$name.tar.gz"
+            fi
+          done
+          cd "$out"
+          sha256sum leuchtfeuer_* > checksums.txt
+          cat checksums.txt
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - name: Sign checksums.txt (keyless)
+        working-directory: ${{ runner.temp }}/release
+        run: cosign sign-blob --yes --bundle checksums.txt.cosign.bundle checksums.txt
+      - name: Create the release
+        working-directory: ${{ runner.temp }}/release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          SERVER_URL: ${{ github.server_url }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          if gh release view "$REF_NAME" >/dev/null 2>&1; then
+            # A re-run of this workflow: replace the assets, keep the release and its notes.
+            gh release upload "$REF_NAME" ./* --clobber
+            exit 0
+          fi
+          owner=${GH_REPO%%/*}
+          identity="${SERVER_URL}/${WORKFLOW_REF}"
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          ## Install the CLI
+
+          \`\`\`sh
+          curl -fsSL https://raw.githubusercontent.com/${GH_REPO}/main/install.sh | LEUCHTFEUER_VERSION=${REF_NAME} sh
+          \`\`\`
+
+          While the repository is private: \`gh api -H "Accept: application/vnd.github.raw" repos/${GH_REPO}/contents/install.sh | LEUCHTFEUER_VERSION=${REF_NAME} sh\`.
+          Verify the checksums by hand: \`cosign verify-blob --bundle checksums.txt.cosign.bundle --certificate-identity ${identity} --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt\`, then \`sha256sum -c --ignore-missing checksums.txt\`.
+
+          Images (\`ghcr.io/${owner,,}/leuchtfeuer/{app,cli,dast}:${VERSION}\`) and the Helm chart (\`oci://ghcr.io/${owner,,}/leuchtfeuer/charts/leuchtfeuer\`, version ${VERSION}) come from the ci workflow of this tag.
+          EOF
+          prerelease=()
+          [[ "$VERSION" != *-* ]] || prerelease=(--prerelease)
+          gh release create "$REF_NAME" ./* --verify-tag --title "Leuchtfeuer ${VERSION}" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes "${prerelease[@]}"

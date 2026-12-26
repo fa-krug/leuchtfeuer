@@ -1,0 +1,180 @@
+# Leuchtfeuer starter rules for Python. SPDX-License-Identifier: LicenseRef-Proprietary
+# Copyright (c) 2026 Sascha Krug. See LICENSE in this directory.
+rules:
+  - id: leuchtfeuer.python.eval-exec
+    languages: [python]
+    severity: ERROR
+    message: >-
+      eval()/exec() executes arbitrary code. Never pass data that can be influenced by users;
+      use ast.literal_eval() for literals or an explicit parser.
+    patterns:
+      - pattern-either:
+          - pattern: eval($X, ...)
+          - pattern: exec($X, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+    metadata:
+      cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "8.1"
+
+  - id: leuchtfeuer.python.subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: >-
+      subprocess with shell=True runs the command through the shell; a variable command line
+      allows command injection. Pass an argument list and keep shell=False.
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$FUNC($CMD, ..., shell=True, ...)
+          - pattern: os.system($CMD)
+          - pattern: os.popen($CMD, ...)
+      - pattern-not: subprocess.$FUNC("...", ..., shell=True, ...)
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+    metadata:
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "8.8"
+
+  - id: leuchtfeuer.python.hardcoded-password
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A credential is assigned a string literal. Load secrets from the environment or a secret
+      store; never commit them.
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = "$VALUE"
+          - pattern: $OBJ.$NAME = "$VALUE"
+          - pattern: $F(..., $NAME="$VALUE", ...)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^.*(password|passwd|pwd|secret|api_?key|token)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^.{4,}$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?!(?i:changeme|example|dummy|test|xxx+|\*+|<.*>|\$\{.*\})$).*
+    metadata:
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      category: security
+      confidence: LOW
+      security-severity: "7.5"
+
+  - id: leuchtfeuer.python.sql-string-building
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL built with string concatenation or formatting is vulnerable to SQL injection. Use query
+      parameters (cursor.execute(sql, params)) or the ORM.
+    patterns:
+      - pattern-either:
+          - pattern: $CUR.$EXEC("..." + $X, ...)
+          - pattern: $CUR.$EXEC("..." + $X + "...", ...)
+          - pattern: $CUR.$EXEC("..." % $X, ...)
+          - pattern: $CUR.$EXEC("...".format(...), ...)
+          - pattern: $CUR.$EXEC(f"...", ...)
+          - patterns:
+              - pattern-inside: |
+                  $SQL = "..." + $X
+                  ...
+              - pattern: $CUR.$EXEC($SQL, ...)
+          - patterns:
+              - pattern-inside: |
+                  $SQL = f"..."
+                  ...
+              - pattern: $CUR.$EXEC($SQL, ...)
+      - metavariable-regex:
+          metavariable: $EXEC
+          regex: ^(execute|executemany|executescript|raw|mogrify)$
+    paths:
+      exclude: ["**/migrations/**"]
+    metadata:
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "8.6"
+
+  - id: leuchtfeuer.python.yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      yaml.load() with the default/full/unsafe loader can construct arbitrary Python objects.
+      Use yaml.safe_load() or Loader=yaml.SafeLoader.
+    pattern-either:
+      - pattern: yaml.load($DATA)
+      - pattern: yaml.load($DATA, Loader=yaml.Loader)
+      - pattern: yaml.load($DATA, Loader=yaml.UnsafeLoader)
+      - pattern: yaml.load($DATA, Loader=yaml.FullLoader)
+      - pattern: yaml.unsafe_load(...)
+      - pattern: yaml.full_load(...)
+    metadata:
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+      owasp: ["A08:2021 - Software and Data Integrity Failures"]
+      category: security
+      confidence: HIGH
+      security-severity: "8.1"
+
+  - id: leuchtfeuer.python.weak-hash
+    languages: [python]
+    severity: WARNING
+    message: >-
+      MD5 and SHA-1 are broken for security purposes (collisions). Use hashlib.sha256() or
+      better; for passwords use a dedicated KDF (argon2, scrypt, bcrypt). If the hash is not
+      security relevant, pass usedforsecurity=False.
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+          - pattern: hashlib.new("md5", ...)
+          - pattern: hashlib.new("sha1", ...)
+      - pattern-not: hashlib.$H(..., usedforsecurity=False, ...)
+    metadata:
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      category: security
+      confidence: MEDIUM
+      security-severity: "5.3"
+
+  - id: leuchtfeuer.python.tls-verify-disabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is disabled, which allows man-in-the-middle attacks. Remove
+      verify=False and configure the CA bundle instead.
+    pattern-either:
+      - pattern: requests.$M(..., verify=False, ...)
+      - pattern: httpx.$M(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+    metadata:
+      cwe: ["CWE-295: Improper Certificate Validation"]
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      category: security
+      confidence: HIGH
+      security-severity: "7.4"
+
+  - id: leuchtfeuer.python.pickle-load
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Unpickling data can execute arbitrary code. Only unpickle data you produced and protected
+      yourself; prefer JSON for data exchange.
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: cPickle.loads(...)
+      - pattern: dill.loads(...)
+    metadata:
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+      owasp: ["A08:2021 - Software and Data Integrity Failures"]
+      category: security
+      confidence: LOW
+      security-severity: "7.0"

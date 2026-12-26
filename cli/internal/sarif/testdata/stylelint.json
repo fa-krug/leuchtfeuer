@@ -1,0 +1,1 @@
+[{"source":"/work/repo/style.css","deprecations":[],"invalidOptionWarnings":[],"parseErrors":[],"errored":true,"warnings":[{"line":1,"column":18,"endLine":1,"endColumn":22,"rule":"property-no-unknown","severity":"error","text":"Unknown property \"colr\" (property-no-unknown)"}]}]

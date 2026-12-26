@@ -1,0 +1,19 @@
+Copyright (c) 2026 Sascha Krug. All rights reserved.
+
+This is not an open source license. The source code, documentation, rules, binaries and container images
+of Leuchtfeuer (the "Software") may be publicly visible, but no license or other right to them is granted,
+neither expressly nor by implication.
+
+Without prior written permission of the copyright holder, nobody may use, run, copy, modify, merge,
+publish, distribute, sublicense, sell or host the Software, or any part of it, or create derivative works
+of it, for any purpose, commercial or not.
+
+This does not limit rights that cannot be excluded by law, or the rights to view and fork a public
+repository that the GitHub Terms of Service give to GitHub's users. Such a fork grants no further rights.
+
+Third-party components in this repository or in its binaries and images stay under their own licenses.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE
+EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+ARISING FROM THE SOFTWARE OR ITS USE.

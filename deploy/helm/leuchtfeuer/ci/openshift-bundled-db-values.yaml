@@ -1,0 +1,13 @@
+# Used by CI: OpenShift Route, bundled PostgreSQL (test/demo), existing secret for the app.
+existingSecret: leuchtfeuer-app
+openshift:
+  enabled: true
+route:
+  enabled: true
+  host: leuchtfeuer.apps.example.com
+postgresql:
+  enabled: true
+  auth:
+    existingSecret: leuchtfeuer-postgresql
+networkPolicy:
+  enabled: true

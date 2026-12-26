@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Settings: {{ project.name }}{% endblock %}
+{% block content %}
+{% include "_project_head.html" %}
+
+<nav class="local" aria-label="On this page">
+  <a href="#members">Members</a>
+  <a href="#logs">Log services</a>
+  {% if maintainer %}<a href="#subscriptions">Subscriptions</a>{% endif %}
+  <a href="#gates">Gates</a>
+</nav>
+
+<section class="block" id="members">
+  <div class="block-head"><h2>Members</h2></div>
+  <p class="hint">Viewers see the project, triage its findings and close its problems. Maintainers also add repositories and manage the project. Admins see every project and are not listed.</p>
+  {% if members %}
+  <table class="list">
+    <thead><tr><th>User</th><th>Role</th>{% if maintainer %}<th><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for mb in members %}
+    <tr>
+      <td data-label="User">{{ mb.username }}{% if mb.display_name %} <span class="muted">{{ mb.display_name }}</span>{% endif %}</td>
+      <td data-label="Role">{{ mb.role }}</td>
+      {% if maintainer %}
+      <td class="actions">
+        <form method="post" action="/projects/{{ project.id }}/members/{{ mb.user_id }}/remove" data-confirm="Remove {{ mb.username }} from {{ project.name }}?">
+          {{ m.csrf(csrf) }}<button class="btn small danger" type="submit">Remove</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No members.</p>
+  {% endif %}
+  {% if maintainer %}
+  <form method="post" action="/projects/{{ project.id }}/members" class="row wrap-row">
+    {{ m.csrf(csrf) }}
+    <div class="field inline"><label for="mb-user">User name</label><input id="mb-user" name="username" required maxlength="100" autocapitalize="none" autocomplete="off" spellcheck="false"{% if known_users %} list="mb-users"{% endif %}></div>
+    {% if known_users %}
+    <datalist id="mb-users">{% for u in known_users %}<option value="{{ u }}"></option>{% endfor %}</datalist>
+    {% endif %}
+    <div class="field inline"><label for="mb-role">Role</label>
+      <select id="mb-role" name="role"><option value="viewer">viewer</option><option value="maintainer">maintainer</option></select></div>
+    <button class="btn secondary" type="submit">Add or change member</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="block" id="logs">
+  <div class="block-head"><h2>Log services</h2></div>
+  <p class="hint">Error logs of these OpenTelemetry services raise bug problems in this project. A trailing * matches a prefix.</p>
+  {% if maintainer %}
+  <form method="post" action="/projects/{{ project.id }}/services" class="stack">
+    {{ m.csrf(csrf) }}
+    <div class="field">
+      <label for="services">Service names, one per line</label>
+      <textarea id="services" name="services" rows="3" maxlength="4000">{{ project.services | join("\n") }}</textarea>
+    </div>
+    <div><button class="btn secondary" type="submit">Save log services</button></div>
+  </form>
+  {% elif project.services %}
+  <ul class="plain">{% for s in project.services %}<li><code>{{ s }}</code></li>{% endfor %}</ul>
+  {% else %}
+  <p class="empty">None.</p>
+  {% endif %}
+</section>
+
+{% if maintainer %}
+<section class="block" id="subscriptions">
+  <div class="block-head"><h2>Subscriptions</h2></div>
+  <p class="hint">Where this project's events go, besides the subscriptions for every project.</p>
+  {{ m.subscription_rows(subscriptions, csrf) }}
+  {{ m.subscription_form(csrf, event_types, formats, project.id) }}
+</section>
+{% endif %}
+
+<section class="block" id="gates">
+  <div class="block-head"><h2>Gates</h2></div>
+  <p class="hint">A pipeline fails when an enabled gate fails. Gates judge only new findings.</p>
+  {% if maintainer %}<form method="post" action="/projects/{{ project.id }}/gates" class="stack">{{ m.csrf(csrf) }}{% endif %}
+  <ul class="gates">
+    {% for g in gates %}
+    <li>
+      {% if maintainer %}
+      <label><input type="checkbox" name="enabled" value="{{ g.id }}" {% if g.enabled %}checked{% endif %}> {{ g.name or g.id }}</label>
+      {% else %}
+      {% if g.enabled %}<span class="tag ok">on</span>{% else %}<span class="tag muted">off</span>{% endif %} {{ g.name or g.id }}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if maintainer %}
+  <div><button class="btn secondary" type="submit">Save gates</button></div>
+  </form>
+  {% endif %}
+  {% if overridden %}<p class="hint">This project differs from the global profile in: {{ overridden | join(", ") }}.</p>{% endif %}
+</section>
+{% endblock %}

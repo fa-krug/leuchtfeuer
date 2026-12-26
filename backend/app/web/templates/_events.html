@@ -1,0 +1,15 @@
+{% import "macros.html" as m %}
+<ul class="events{{ ' selectable' if selectable }}">
+  {% for e in events_list %}
+  <li>
+    {% if selectable %}
+    <label class="event-pick"><input type="checkbox" name="problem_ids" value="{{ e.problem_id }}" form="bulk"><span class="sr-only">Select {{ e.summary }}</span></label>
+    {% endif %}
+    <a class="event-link" href="/problems/{{ e.problem_id }}">
+      <span class="event-type">{{ e.type | label }}{% if e.state != "open" %} {{ m.state(e.state) }}{% endif %}</span>
+      <span class="event-summary">{{ e.summary }}</span>
+      <span class="event-meta">{{ e.project.name }}{% if e.project.repository %}, {{ e.project.repository }}{% endif %}{% if e.branch %} on {{ e.branch }}{% endif %}. {{ m.time(e.created_at) }}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>

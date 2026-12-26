@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ event.summary }}{% endblock %}
+{% block content %}
+<article class="problem">
+  <header class="problem-head">
+    <p class="meta">
+      {{ m.state(problem.state) }}
+      <span>{{ event.type | label }}</span>
+      <a href="/projects/{{ event.project.id }}">{{ event.project.name }}</a>{% if event.project.repository %}, {{ event.project.repository }}{% endif %}{% if event.branch %} on <code>{{ event.branch }}</code>{% endif %}
+    </p>
+    <h1>{{ event.summary }}</h1>
+    <p class="meta">Problem {{ m.sid(problem.id) }}, seen {{ problem.occurrences }} {{ "time" if problem.occurrences == 1 else "times" }}, last {{ m.time(problem.last_seen_at) }}</p>
+  </header>
+
+  <section class="decide" aria-label="Actions">
+    {% if problem.state == "open" %}
+    <form method="post" action="/problems/{{ problem.id }}/state">
+      {{ m.csrf(csrf) }}<input type="hidden" name="state" value="fixed">
+      <button class="btn" type="submit">Fixed</button>
+    </form>
+    <form method="post" action="/problems/{{ problem.id }}/state">
+      {{ m.csrf(csrf) }}<input type="hidden" name="state" value="dismissed">
+      <button class="btn secondary" type="submit">Dismiss</button>
+    </form>
+    <p class="hint">Fixed: raised again if it comes back. Dismiss: nothing to do; {{ "this error pattern is not raised again (reopen it to watch it again)" if event.type == "bug" else "raised again only when a new item of it is reported" }}.</p>
+    {% else %}
+    <p>{{ closed_note }}{% if problem.resolution %} ({{ problem.resolution }}{% if problem.resolved_by %}, by {{ problem.resolved_by }}{% endif %}){% endif %}</p>
+    <form method="post" action="/problems/{{ problem.id }}/state">
+      {{ m.csrf(csrf) }}<input type="hidden" name="state" value="open">
+      <button class="btn secondary" type="submit">Reopen</button>
+    </form>
+    {% endif %}
+  </section>
+
+  {{ m.code("handoff", "Handoff", event.handoff, share=True) }}
+  {% if release_prompt %}
+  {# The release step: shown with a placeholder; the script swaps in a one-time token on Copy, Share or Download. #}
+  {% call m.code("prompt", "Prompt", release_prompt, share=True, filename="prompt-" ~ (event.id | short) ~ ".md") %}
+  <p class="code-note release-step" hidden>
+    <label class="check"><input type="checkbox" checked data-release-for="prompt" data-release-plain="prompt-plain" data-release-url="/problems/{{ problem.id }}/release-token" data-placeholder="{{ placeholder }}" data-csrf="{{ csrf }}"> Add the release step (a one-time token is created when you copy, share or download the prompt)</label>
+  </p>
+  {% endcall %}
+  <template id="prompt-plain">{{ event.prompt }}</template>
+  {% else %}
+  {{ m.code("prompt", "Prompt", event.prompt, share=True, filename="prompt-" ~ (event.id | short) ~ ".md") }}
+  {% endif %}
+
+  <section class="block">
+    <h2>History</h2>
+    <ol class="history">
+      {% for e in history %}
+      <li>
+        <p><strong>{{ "Raised" if loop.last else "Raised again" }}</strong> {{ m.time(e.created_at) }}{% if e.commit %}, commit <code title="{{ e.commit }}">{{ e.commit[:8] }}</code>{% endif %}. Event {{ m.sid(e.id) }}</p>
+        {% if e.summary != event.summary %}<p class="muted">{{ e.summary }}</p>{% endif %}
+        {% if principal.is_admin %}
+        {% set sent = deliveries.get(e.id, []) %}
+        {% if sent %}
+        <ul class="plain deliveries">
+          {% for d, name in sent %}<li>{{ name or "subscription" }}: {{ d.state }}{% if d.finished_at %} {{ m.time(d.finished_at) }}{% endif %}</li>{% endfor %}
+        </ul>
+        {% else %}<p class="muted">Not sent to any subscription.</p>{% endif %}
+        {% endif %}
+      </li>
+      {% endfor %}
+      {% if problem.state != "open" and problem.resolved_at %}
+      <li><p><strong>{{ {"fixed": "Fixed", "dismissed": "Dismissed", "triaged": "Triaged"}.get(problem.state, problem.state) }}</strong> {{ m.time(problem.resolved_at) }}</p></li>
+      {% endif %}
+    </ol>
+  </section>
+</article>
+{% endblock %}

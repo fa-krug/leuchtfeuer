@@ -1,0 +1,71 @@
+# Production monitoring: every 30 minutes, check the Arcane project status and the app's
+# /api/health and /api/ready. A failure opens (or comments on) one GitHub issue labelled
+# "production-down"; the next healthy run closes it. Authenticates to Arcane via workload identity
+# federation (GitHub OIDC token, no secret); scheduled runs use the default branch, so the subject is
+# "…:ref:refs/heads/main" like the deploy job's.
+name: monitor
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitor-production
+  cancel-in-progress: true
+
+jobs:
+  health:
+    if: vars.DEPLOY_ENABLED == 'true' # like deploy.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      id-token: write # GitHub OIDC token for Arcane's workload identity federation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check Arcane project and application health
+        id: check
+        continue-on-error: true
+        env:
+          ARCANE_URL: ${{ secrets.ARCANE_URL }}
+          ARCANE_ENVIRONMENT_ID: ${{ vars.ARCANE_ENVIRONMENT_ID || '0' }}
+          ARCANE_PROJECT: ${{ vars.ARCANE_PROJECT || 'leuchtfeuer' }}
+          LEUCHTFEUER_PUBLIC_URL: ${{ secrets.LEUCHTFEUER_PUBLIC_URL }}
+        run: python3 deploy/arcane/arcane_deploy.py status
+
+      - name: Open or update the incident issue
+        if: steps.check.outputs.healthy != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROBLEMS: ${{ steps.check.outputs.problems || 'health check failed' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create production-down --color B60205 --description "Production health check failing" 2>/dev/null || true
+          number=$(gh issue list --label production-down --state open --json number --jq '.[0].number // empty')
+          body="Production health check failed at $(date -u +%FT%TZ): ${PROBLEMS} — ${RUN_URL}"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --label production-down --title "Production is unhealthy" --body "$body"
+          fi
+          exit 1
+
+      - name: Close the incident issue after recovery
+        if: steps.check.outputs.healthy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          for number in $(gh issue list --label production-down --state open --json number --jq '.[].number'); do
+            gh issue close "$number" --comment "Healthy again: ${RUN_URL}"
+          done

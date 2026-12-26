@@ -1,0 +1,48 @@
+# Leuchtfeuer monorepo. App-specific ignores live in backend/ and cli/.
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+cosign.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Go
+cli/dist/
+cli/bin/
+
+# Helm
+deploy/helm/**/charts/*.tgz
+/leuchtfeuer-*.tgz
+
+# Build and scan outputs (root only; test fixtures in the apps stay tracked)
+/dist/
+/out/
+/reports/
+/*.sarif
+/sbom*.json
+
+# Editors and OS
+.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Agent tooling: committed skills live in .claude/skills and .agents/skills;
+# personal settings stay local.
+.claude/settings.local.json
+
+# Leuchtfeuer CLI reports
+/.leuchtfeuer/
+**/reports/
