@@ -83,6 +83,14 @@ default branch). Only the default branch's scans fix findings. A finding only ot
 dynamic findings the staging target takes the default branch's place: its staging scans fix them (only for
 tools that ran successfully), pipeline scans never fix or count them, and `branch_closed` does not apply.
 
+Only a successful run of its tool shows a finding gone: a tool that failed or sent no report fixes nothing. A
+tool the repository **no longer uses** never runs again, so the CLI names it in the upload's `inactive_tools`
+(`scanners.Selection.Inactive`; nothing with `--tools`) and a default-branch scan closes its findings
+(`ingest.close_inactive`): status `fixed` with a `fixed_reason`. `no_files` (no file in the tool's languages):
+all of them, the flagged code is gone. `tool_disabled`: only `open` and `confirmed` ones, and it is **no
+evidence of a fix**: never present it as one (VEX, problem resolutions, summaries). Never list a tool that is
+enabled but failed; tools outside the catalog and tools with a run in the upload are never inactive.
+
 A baseline's fingerprints are its scan's occurrences (`occurrences.baseline_fingerprints`). The occurrences of
 a finding fixed more than a month ago are removed by the daily retention job; the finding keeps the span it
 existed in (`occurrences_pruned_from`, `occurrences_pruned_until`), and a baseline scan inside that span still

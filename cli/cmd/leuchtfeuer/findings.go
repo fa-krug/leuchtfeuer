@@ -165,13 +165,22 @@ func findings(ctx context.Context, g *globalOpts, o *findingsOpts) error {
 		if f.RepositoryPath != nil && o.repo == "" {
 			loc = *f.RepositoryPath + " " + loc
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", showID(f.ID, o.fullIDs), f.Severity, f.Status, oneLine(f.Tool+":"+f.RuleID, 40), oneLine(loc, 60), oneLine(f.Message, 80))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", showID(f.ID, o.fullIDs), f.Severity, findingState(f), oneLine(f.Tool+":"+f.RuleID, 40), oneLine(loc, 60), oneLine(f.Message, 80))
 	}
 	_ = tw.Flush()
 	if total > len(items) {
 		fmt.Fprintf(g.stdout, "%d of %d shown (--limit)\n", len(items), total)
 	}
 	return nil
+}
+
+// findingState is the STATE column: a finding closed because its scanner no longer runs says so,
+// so that switching a scanner off never reads as a fix.
+func findingState(f api.Finding) string {
+	if f.Status == "fixed" && f.FixedReason != nil && *f.FixedReason != "" {
+		return "fixed (" + strings.ReplaceAll(*f.FixedReason, "_", " ") + ")"
+	}
+	return f.Status
 }
 
 type triageOpts struct {

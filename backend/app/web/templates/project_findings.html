@@ -62,7 +62,7 @@
       <div class="finding-head">
         {{ m.severity(f.severity) }}
         <span class="finding-rule">{{ f.tool }} {{ f.rule_id }}</span>{% if f.rule_name and f.rule_name != f.rule_id %}<span class="muted">{{ f.rule_name }}</span>{% endif %}
-        {% if f.status != "open" %}<span class="tag">{{ f.status | label }}</span>{% endif %}
+        {% if f.status != "open" %}<span class="tag">{% if f.fixed_reason == "tool_disabled" %}closed: scanner disabled{% elif f.fixed_reason == "no_files" %}closed: no files left to scan{% else %}{{ f.status | label }}{% endif %}</span>{% endif %}
         {% if f.is_legacy %}<span class="tag muted">legacy</span>{% endif %}
         {{ m.sid(f.id) }}
       </div>

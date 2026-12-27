@@ -479,6 +479,7 @@ type Finding struct {
 	StartLine      *int    `json:"start_line"`
 	Route          *string `json:"route"`
 	Status         string  `json:"status"`
+	FixedReason    *string `json:"fixed_reason"`
 	OnDefault      bool    `json:"on_default_branch"`
 	Suppressed     bool    `json:"suppressed"`
 	AcceptedUntil  *string `json:"accepted_until"`

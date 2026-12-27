@@ -86,6 +86,10 @@ def _assess(findings: Sequence[Finding], decisions: dict[uuid.UUID, TriageDecisi
         if not just:
             just = next((f.suppression_reason for f in not_affected if f.suppression_reason), None)
         return "not_affected", just, at
+    # A disabled scanner is no evidence of a fix: without another tool's, nobody knows.
+    findings = [f for f in findings if f.fixed_reason != "tool_disabled"]
+    if not findings:
+        return "under_investigation", None, None
     fixed_at = max((f.fixed_at for f in findings if f.fixed_at), default=None)
     return "fixed", None, fixed_at
 

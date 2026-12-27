@@ -11,7 +11,7 @@
 | `accepted_risk` | consciously accepted; needs `justification` + `expires_at` in the future; counts again when it expires (daily job `risk_expiry`, event `accepted_risk_expired`) | no | no |
 | `false_positive` | the tool is wrong; justification required | no | no |
 | `wont_fix` | real but not worth fixing; justification required | no | no |
-| `fixed` | gone from the default branch | no | no |
+| `fixed` | gone from the default branch; with a `fixed_reason`, closed because its tool no longer runs (`no_files`, `tool_disabled`) | no | no |
 | `branch_closed` | only branches other than the default one had it, and all of them ended (`POST /ci/branches`); opens again when a scan shows it | no | no |
 
 `fixed` and `branch_closed` are set by Leuchtfeuer, never by triage (422 `invalid_status`).

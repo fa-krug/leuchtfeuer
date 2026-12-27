@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import delete, event, select, update
 
 from app.core.db import utcnow
-from app.models import Finding, FindingOccurrence, Package, Repository, Scan, TriageDecision
+from app.models import AuditEvent, Finding, FindingOccurrence, Package, Problem, Repository, Scan, TriageDecision
 from app.services import ingest, kpis
 from tests.conftest import Api, db_session
 from tests.sarif_factory import result, run, upload
@@ -259,3 +259,103 @@ def test_the_supply_chain_kpi_reads_the_license_violations_counted_at_ingest(
         repo = db.get(Repository, repo_id)
         assert repo is not None
         assert kpis.repository_kpis(db, repo)["supply_chain"]["license_violations"] == 0  # no SBOM: none
+
+
+# --- tools the repository no longer uses ----------------------------------------------------------------------
+SHELL = [run("shellcheck", "iac", [result("shellcheck", "SC2145", "entrypoint.sh", 17)])]
+RUFF = [run("ruff", "lint", [])]
+
+
+@pytest.mark.parametrize(("why", "reason"), [("no_files", "no_files"), ("disabled", "tool_disabled")])
+def test_findings_of_an_inactive_tool_are_closed_with_the_reason(
+    admin: Api, repo_with_token: dict[str, Any], why: str, reason: str
+) -> None:
+    tok, repo_id = repo_with_token["token"], repo_with_token["repo"]["id"]
+    post_scan(admin, tok, upload(SHA1, runs=SHELL))
+    res = post_scan(admin, tok, upload(SHA2, runs=RUFF, inactive_tools={"shellcheck": why}))
+    f = _findings(repo_id)["SC2145"]
+    assert (f.status, f.fixed_reason, f.on_default_branch) == ("fixed", reason, False)
+    assert f.fixed_at is not None and str(f.fixed_scan_id) == res["scan_id"]
+    # it is not reported as a fix, and the API and the page say why it is closed
+    assert res["summary"]["fixed"] == 0 and res["summary"]["closed_inactive"] == {"shellcheck": 1}
+    params = {"repository_id": repo_id, "status": "fixed"}
+    [item] = admin.get("/api/v1/findings", params=params).json()["items"]
+    assert item["fixed_reason"] == reason
+    with db_session() as db:
+        entry = db.scalar(select(AuditEvent).where(AuditEvent.action == "findings.closed_inactive"))
+        assert entry is not None and entry.after["tools"] == {"shellcheck": why}
+
+    # the tool runs again and still finds it: open again, the reason is gone
+    post_scan(admin, tok, upload(SHA3, runs=SHELL))
+    f = _findings(repo_id)["SC2145"]
+    assert (f.status, f.fixed_reason, f.fixed_at, f.on_default_branch) == ("open", None, None, True)
+
+
+def test_findings_of_a_tool_that_may_still_be_used_stay_open(admin: Api, repo_with_token: dict[str, Any]) -> None:
+    tok, repo_id = repo_with_token["token"], repo_with_token["repo"]["id"]
+    post_scan(admin, tok, upload(SHA1, runs=SHELL))
+    failed = [run("shellcheck", "iac", [], ok=False)]
+    off = {"shellcheck": "disabled"}
+    for body in (
+        upload(SHA2, runs=RUFF),  # an older CLI says nothing about it
+        upload(SHA2, runs=[*RUFF, *failed]),  # it is enabled and failed
+        upload(SHA2, runs=[*RUFF, *failed], inactive_tools=off),  # disabled, but imported under its name
+        upload(SHA2, branch="feature", runs=RUFF, inactive_tools=off),  # another branch decides nothing
+        upload(SHA2, branch="feature", target_branch="main", runs=RUFF, inactive_tools=off),
+    ):
+        res = post_scan(admin, tok, body)
+        assert res["summary"]["closed_inactive"] == {}
+        assert _findings(repo_id)["SC2145"].status == "open"
+
+
+def test_a_tool_outside_the_catalog_is_never_inactive(admin: Api, repo_with_token: dict[str, Any]) -> None:
+    tok, repo_id = repo_with_token["token"], repo_with_token["repo"]["id"]
+    post_scan(admin, tok, upload(SHA1, runs=[run("in-house", "import", [result("in-house", "R1", "a.py", 1)])]))
+    post_scan(admin, tok, upload(SHA2, runs=RUFF, inactive_tools={"in-house": "disabled"}))
+    assert _findings(repo_id)["R1"].status == "open"
+
+
+def test_disabling_a_tool_keeps_triage_decisions(admin: Api, repo_with_token: dict[str, Any]) -> None:
+    tok, repo_id = repo_with_token["token"], repo_with_token["repo"]["id"]
+    post_scan(admin, tok, upload(SHA1, runs=SHELL))
+    body = {"status": "false_positive", "justification": "quoted on purpose"}
+    ids = [str(_findings(repo_id)["SC2145"].id)]
+    assert admin.post("/api/v1/findings/triage", json={"finding_ids": ids, **body}).status_code == 200
+    post_scan(admin, tok, upload(SHA2, runs=RUFF, inactive_tools={"shellcheck": "disabled"}))
+    assert _findings(repo_id)["SC2145"].status == "false_positive"
+    # without files the code it was about is gone, as when a scan no longer shows it
+    post_scan(admin, tok, upload(SHA3, runs=RUFF, inactive_tools={"shellcheck": "no_files"}))
+    f = _findings(repo_id)["SC2145"]
+    assert (f.status, f.fixed_reason) == ("fixed", "no_files")
+
+
+def test_an_unknown_inactive_reason_is_refused(admin: Api, repo_with_token: dict[str, Any]) -> None:
+    headers = {"Authorization": f"Bearer {repo_with_token['token']}"}
+    body = upload(SHA1, runs=RUFF, inactive_tools={"shellcheck": "failed"})
+    assert admin.c.post("/api/v1/ci/scans", json=body, headers=headers).status_code == 422
+
+
+def test_a_problem_closed_with_its_scanner_does_not_claim_a_fix(admin: Api, repo_with_token: dict[str, Any]) -> None:
+    tok, project = repo_with_token["token"], repo_with_token["project"]["id"]
+    post_scan(admin, tok, upload(SHA1, runs=[run("shellcheck", "iac", [])]))
+    post_scan(admin, tok, upload(SHA2, runs=SHELL, trigger="schedule"))
+    post_scan(admin, tok, upload(SHA3, runs=RUFF, inactive_tools={"shellcheck": "disabled"}))
+    with db_session() as db:
+        p = db.scalar(select(Problem).where(Problem.project_id == uuid.UUID(project), Problem.type == "findings_new"))
+        assert p is not None and p.state == "fixed"
+        assert "scanner is disabled, not fixed" in (p.resolution or "")
+
+
+def test_a_disabled_scanner_is_no_vex_fix(admin: Api, repo_with_token: dict[str, Any]) -> None:
+    tok, project = repo_with_token["token"], repo_with_token["project"]["id"]
+    vuln = [run("grype", "sca", [result("grype", "CVE-2026-0001-openssl", "requirements.txt", 1)])]
+
+    def statuses() -> list[str]:
+        return [s["status"] for s in admin.get(f"/api/v1/projects/{project}/vex").json()["statements"]]
+
+    post_scan(admin, tok, upload(SHA1, runs=vuln))
+    post_scan(admin, tok, upload(SHA2, runs=RUFF, inactive_tools={"grype": "disabled"}))
+    assert "fixed" not in statuses()
+    post_scan(admin, tok, upload(SHA3, runs=vuln))
+    post_scan(admin, tok, upload(SHA4, runs=[run("grype", "sca", [])]))
+    assert statuses() == ["fixed"]

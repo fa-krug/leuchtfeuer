@@ -952,6 +952,11 @@ class FindingOut(OrmModel):
     last_seen_commit: str | None = None
     accepted_by: str | None = Field(None, description="Who accepted the risk: the token (and the person)")
     fixed_at: datetime | None = None
+    fixed_reason: Literal["tool_disabled", "no_files"] | None = Field(
+        None,
+        description="Why a fixed finding was closed without a run of its tool: the tool was switched off (the problem"
+        " may still be there), or the repository has no file it checks any more. null: a scan no longer showed it",
+    )
 
 
 class OccurrenceOut(BaseModel):

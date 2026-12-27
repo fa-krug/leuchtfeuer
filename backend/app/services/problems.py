@@ -243,12 +243,10 @@ def refresh_findings(db: Session, repository_ids: Iterable[uuid.UUID]) -> int:
         if state == "open":  # a triage decision was taken back: it counts again
             reopen(db, p, by="system")
         else:
-            resolve(
-                db,
-                p,
-                state=state,
-                resolution="the findings are fixed" if state == "fixed" else "the remaining findings are triaged",
-            )
+            fixed = "the findings are fixed"
+            if any(f.status == "fixed" and f.fixed_reason == "tool_disabled" for f in findings):
+                fixed = "no finding is left: some were closed because their scanner is disabled, not fixed"
+            resolve(db, p, state=state, resolution=fixed if state == "fixed" else "the remaining findings are triaged")
         changed += 1
     return changed
 

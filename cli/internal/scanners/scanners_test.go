@@ -204,6 +204,34 @@ func TestSelectPrecedence(t *testing.T) {
 	}
 }
 
+func TestSelectInactive(t *testing.T) {
+	root := t.TempDir()
+	_ = os.WriteFile(filepath.Join(root, "app.py"), []byte("x = 1\n"), 0o644)
+	stack, _ := detect.Detect(root, detect.Options{})
+	cat := catalog.Default()
+	off, on := false, true
+	cfg := &config.Config{Version: 1, Tools: map[string]config.ToolConfig{"mypy": {Enabled: &off}, "shellcheck": {Enabled: &on}, "gosec": {Enabled: &off}}}
+	sel := Select(cat, cfg, map[string]bool{"bandit": false}, stack, nil)
+	// Without files the flagged code is gone, enabled or not; with files only switching off counts.
+	for id, want := range map[string]string{"mypy": InactiveDisabled, "bandit": InactiveDisabled, "shellcheck": InactiveNoFiles, "gosec": InactiveNoFiles, "ruff": "", "gitleaks": "", "junit": "", "zap": ""} {
+		if got := sel.Inactive[id]; got != want {
+			t.Errorf("%s: inactive %q, want %q", id, got, want)
+		}
+	}
+	for _, r := range sel.Run {
+		if why, ok := sel.Inactive[r.ID]; ok {
+			t.Errorf("%s runs and is inactive (%s)", r.ID, why)
+		}
+	}
+	if sel = Select(cat, cfg, nil, stack, []string{"ruff"}); len(sel.Inactive) != 0 {
+		t.Errorf("--tools narrows one run, it switches nothing off: %v", sel.Inactive)
+	}
+	empty, _ := detect.Detect(t.TempDir(), detect.Options{})
+	if sel = Select(cat, cfg, nil, empty, nil); len(sel.Inactive) != 0 {
+		t.Errorf("an empty checkout says nothing: %v", sel.Inactive)
+	}
+}
+
 func TestApplicable(t *testing.T) {
 	root := t.TempDir()
 	_ = os.WriteFile(filepath.Join(root, "a.ts"), []byte("let x = 1\n"), 0o644)
