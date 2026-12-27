@@ -16,6 +16,7 @@ import (
 
 	"github.com/fa-krug/leuchtfeuer/cli/internal/api"
 	"github.com/fa-krug/leuchtfeuer/cli/internal/clientcfg"
+	"github.com/fa-krug/leuchtfeuer/cli/internal/selfupdate"
 	"github.com/fa-krug/leuchtfeuer/cli/internal/upload"
 )
 
@@ -540,10 +541,13 @@ func (g *globalOpts) serverClient(u, token string) *upload.Client {
 
 // checkLeuchtfeuer asks the server's health endpoint whether u is a Leuchtfeuer server: an
 // unreachable URL fails as such, any other answer than Leuchtfeuer's says so. token goes along
-// only when it is meant for u anyway ("" before a login). It returns the version the server
-// reports ("" when it names none).
-func checkLeuchtfeuer(ctx context.Context, g *globalOpts, u, token string) (string, error) {
-	var health map[string]any
+// only when it is meant for u anyway ("" before a login). It returns the build the server
+// reports (without a version when it names none).
+func checkLeuchtfeuer(ctx context.Context, g *globalOpts, u, token string) (selfupdate.Build, error) {
+	var (
+		none   selfupdate.Build
+		health map[string]any
+	)
 	err := g.serverClient(u, token).Do(ctx, http.MethodGet, "/api/health", nil, &health)
 	var (
 		ue *upload.UnreachableError
@@ -552,16 +556,18 @@ func checkLeuchtfeuer(ctx context.Context, g *globalOpts, u, token string) (stri
 	switch {
 	case err == nil && health["status"] != nil:
 		v, _ := health["version"].(string)
-		g.debugf("%s is a Leuchtfeuer server (version %s)", u, printable(v))
-		return v, nil
+		rev, _ := health["revision"].(string)
+		b := selfupdate.Build{Version: v, Revision: rev}
+		g.debugf("%s is a Leuchtfeuer server (version %s)", u, buildName(b))
+		return b, nil
 	case err == nil:
-		return "", exitWith(ExitError, fmt.Errorf("%s is not a Leuchtfeuer server (its health check answered without a status): check the URL", u))
+		return none, exitWith(ExitError, fmt.Errorf("%s is not a Leuchtfeuer server (its health check answered without a status): check the URL", u))
 	case errors.As(err, &ue), ctx.Err() != nil:
-		return "", exitWith(ExitError, err)
+		return none, exitWith(ExitError, err)
 	case errors.As(err, &ae):
-		return "", exitWith(ExitError, fmt.Errorf("%s is not a Leuchtfeuer server (its health check answered HTTP %d): check the URL", u, ae.Status))
+		return none, exitWith(ExitError, fmt.Errorf("%s is not a Leuchtfeuer server (its health check answered HTTP %d): check the URL", u, ae.Status))
 	}
-	return "", exitWith(ExitError, fmt.Errorf("%s is not a Leuchtfeuer server (its health check answered no JSON): check the URL", u))
+	return none, exitWith(ExitError, fmt.Errorf("%s is not a Leuchtfeuer server (its health check answered no JSON): check the URL", u))
 }
 
 // warnPlainHTTP warns that what (e.g. "the token travels") is sent unencrypted to an http URL.

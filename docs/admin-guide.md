@@ -183,8 +183,8 @@ leuchtfeuer login --url "$LEUCHTFEUER_URL"     # --device: a code to allow from 
 The server serves the installer at `GET /install.sh` (the repository's `install.sh`, no login); with
 `--from` it installs the CLI build this server serves, checked against its `SHA256SUMS`. Every user's
 profile page shows these two lines with the server's address. After a server upgrade, `leuchtfeuer update`
-brings each CLI to the server's version (commands run in a terminal say so once a day; they read the
-version from `GET /api/health`).
+brings each CLI to the server's build (commands run in a terminal say so once a day; they read the
+version and the commit from `GET /api/health`).
 
 `login` saves a personal token named `cli@<host>` (scopes read and write, admin for admins) to
 `~/.config/leuchtfeuer/config.toml`, readable by you only. Instead of the browser,

@@ -161,7 +161,7 @@ gh api -H "Accept: application/vnd.github.raw" repos/fa-krug/leuchtfeuer/content
 ```
 
 Options: `LEUCHTFEUER_VERSION=v0.1.0` (or `--version`) pins a release, `LEUCHTFEUER_INSTALL_DIR` (or
-`--dir`) changes the directory. `leuchtfeuer update` updates the CLI to the version its server runs
+`--dir`) changes the directory. `leuchtfeuer update` updates the CLI to the build its server runs
 (commands run in a terminal say when there is a newer one). It ends with the next step,
 `leuchtfeuer login --url <server>`.
 

@@ -55,6 +55,36 @@ func TestNewer(t *testing.T) {
 	}
 }
 
+func TestBehind(t *testing.T) {
+	const a, b = "3ef7d684f5240000000000000000000000000000", "505152cc74fee48fcf2033e54617039a097c302f"
+	tests := []struct {
+		name        string
+		cli, server Build
+		want        bool
+	}{
+		{"same name, other commit", Build{"main", a}, Build{"main", b}, true},
+		{"same name, same commit", Build{"main", b}, Build{"main", b}, false},
+		{"abbreviated commit", Build{"main", b[:12]}, Build{"main", b}, false},
+		{"other name, same commit", Build{"main", b}, Build{"edge", b}, false},
+		{"CLI commit unknown", Build{"main", ""}, Build{"main", b}, false},
+		{"server commit unknown", Build{"main", a}, Build{"main", "unknown"}, false},
+		{"releases compare by version", Build{"0.4.1", a}, Build{"0.5.0", b}, true},
+		{"an older server changes nothing", Build{"0.6.0", a}, Build{"0.5.0", b}, false},
+		{"one release built twice", Build{"0.5.0", a}, Build{"0.5.0", b}, false},
+		{"release CLI, server follows a branch", Build{"0.5.0", a}, Build{"main", b}, true},
+		{"branch CLI, release server", Build{"main", a}, Build{"0.5.0", b}, true},
+		{"go build", Build{DevVersion, a}, Build{"main", b}, false},
+		{"git describe: commit", Build{"3ef7d68", a}, Build{"main", b}, false},
+		{"git describe: after a tag", Build{"v0.5.0-3-g3ef7d68", a}, Build{"0.6.0", b}, false},
+		{"git describe: uncommitted changes", Build{"v0.5.0-dirty", a}, Build{"0.6.0", b}, false},
+	}
+	for _, tt := range tests {
+		if got := Behind(tt.cli, tt.server); got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestPlatform(t *testing.T) {
 	if p, err := Platform("darwin", "arm64"); err != nil || p != "darwin-arm64" {
 		t.Fatalf("Platform(darwin, arm64) = %q, %v", p, err)

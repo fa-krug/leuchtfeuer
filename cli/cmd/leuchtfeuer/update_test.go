@@ -27,6 +27,10 @@ type updateServer struct {
 }
 
 func newUpdateServer(t *testing.T, serverVersion string) *updateServer {
+	return newUpdateServerAt(t, serverVersion, "unknown")
+}
+
+func newUpdateServerAt(t *testing.T, serverVersion, revision string) *updateServer {
 	t.Helper()
 	build := []byte("new build " + serverVersion)
 	sum := sha256.Sum256(build)
@@ -39,7 +43,7 @@ func newUpdateServer(t *testing.T, serverVersion string) *updateServer {
 				t.Errorf("the version check sent a token")
 			}
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprintf(w, `{"status":"ok","version":%q,"revision":"abc"}`, serverVersion)
+			fmt.Fprintf(w, `{"status":"ok","version":%q,"revision":%q}`, serverVersion, revision)
 		case "/api/v1/downloads/cli/" + runtime.GOOS + "/" + runtime.GOARCH:
 			_, _ = w.Write(build)
 		case "/api/v1/downloads/cli/SHA256SUMS":
@@ -67,6 +71,7 @@ func updateEnv(t *testing.T, srvURL, current string) string {
 		t.Fatal(err)
 	}
 	state := filepath.Join(t.TempDir(), "update-check.json")
+	oldCommit := version.Commit
 	oldVersion, oldTarget, oldProbe, oldState, oldTTY := version.Version, updateTarget, updateProbe, updateStatePath, stderrIsTerminal
 	version.Version = current
 	updateTarget = func() (string, error) { return target, nil }
@@ -76,6 +81,7 @@ func updateEnv(t *testing.T, srvURL, current string) string {
 	}
 	updateStatePath = func() string { return state }
 	t.Cleanup(func() {
+		version.Commit = oldCommit
 		version.Version, updateTarget, updateProbe, updateStatePath, stderrIsTerminal = oldVersion, oldTarget, oldProbe, oldState, oldTTY
 	})
 	return target
@@ -169,6 +175,56 @@ func TestUpdate(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	})
+}
+
+// A server that follows a branch reports the same version for every build: the commits decide.
+func TestUpdateByRevision(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the server serves no Windows build")
+	}
+	const older, newer = "3ef7d684f5240000000000000000000000000000", "505152cc74fee48fcf2033e54617039a097c302f"
+	srv := newUpdateServerAt(t, "main", newer)
+
+	target := updateEnv(t, srv.URL, "main")
+	version.Commit = older
+	stderrIsTerminal = func(io.Writer) bool { return true }
+	for range 2 { // asked, then remembered
+		_, errOut, err := execCLI(t, "version")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "leuchtfeuer main (505152cc74fe) is available (this CLI is main (3ef7d684f524)): run leuchtfeuer update"; !strings.Contains(errOut, want) {
+			t.Errorf("stderr = %q, want %q", errOut, want)
+		}
+	}
+	out, _, err := execCLI(t, "update")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "main (3ef7d684f524)") || !strings.Contains(out, "main (505152cc74fe)") || readFile(t, target) != "new build main" {
+		t.Errorf("out = %q, target %q", out, readFile(t, target))
+	}
+
+	target = updateEnv(t, srv.URL, "main")
+	version.Commit = newer
+	stderrIsTerminal = func(io.Writer) bool { return true }
+	out, errOut, err := execCLI(t, "update", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got updateOutput
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.UpdateAvailable || got.Updated || got.CurrentRevision != "505152cc74fe" || got.LatestRevision != "505152cc74fe" || readFile(t, target) != "old build" {
+		t.Errorf("got %+v, stderr %q", got, errOut)
+	}
+	if out, _, _ = execCLI(t, "update"); !strings.Contains(out, "leuchtfeuer main (505152cc74fe) is up to date") {
+		t.Errorf("out = %q", out)
+	}
+	if _, errOut, _ = execCLI(t, "version"); strings.Contains(errOut, "is available") {
+		t.Errorf("stderr = %q", errOut)
+	}
 }
 
 func TestUpdateNotice(t *testing.T) {

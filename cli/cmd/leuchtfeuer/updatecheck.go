@@ -59,13 +59,14 @@ type updateState struct {
 	URL       string    `json:"url"`
 	CheckedAt time.Time `json:"checked_at"`
 	Latest    string    `json:"latest"`
+	Revision  string    `json:"revision,omitempty"`
 }
 
 // updateCheck is a check running beside the command; latest is set before done closes.
 type updateCheck struct {
 	done   chan struct{}
 	cancel context.CancelFunc
-	latest string
+	latest selfupdate.Build
 }
 
 // startUpdateCheck starts finding out the server's version for the notice after cmd, when a
@@ -82,7 +83,7 @@ func (g *globalOpts) startUpdateCheck(cmd *cobra.Command) {
 	check := &updateCheck{done: make(chan struct{}), cancel: func() {}}
 	g.update = check
 	if st, ok := loadUpdateState(); ok && clientcfg.SameURL(st.URL, s.URL) && time.Since(st.CheckedAt) < updateCheckInterval && st.CheckedAt.Before(time.Now().Add(time.Minute)) {
-		check.latest = st.Latest
+		check.latest = selfupdate.Build{Version: st.Latest, Revision: st.Revision}
 		close(check.done)
 		return
 	}
@@ -95,17 +96,18 @@ func (g *globalOpts) startUpdateCheck(cmd *cobra.Command) {
 		cl.FailFast = true
 		cl.HTTP.Timeout = updateCheckTimeout
 		var health struct {
-			Version string `json:"version"`
+			Version  string `json:"version"`
+			Revision string `json:"revision"`
 		}
 		if cl.Do(ctx, http.MethodGet, "/api/health", nil, &health) != nil || health.Version == "" {
 			return
 		}
-		check.latest = health.Version
-		saveUpdateState(s.URL, health.Version)
+		check.latest = selfupdate.Build{Version: health.Version, Revision: health.Revision}
+		saveUpdateState(s.URL, check.latest)
 	}()
 }
 
-// finishUpdateCheck prints the notice when the server runs a newer release than this CLI. A check
+// finishUpdateCheck prints the notice when the server runs a newer build than this CLI. A check
 // still running gets updateNoticeWait, then is dropped (the next command tries again).
 func (g *globalOpts) finishUpdateCheck() {
 	check := g.update
@@ -121,16 +123,17 @@ func (g *globalOpts) finishUpdateCheck() {
 	case <-t.C:
 		return
 	}
-	if !selfupdate.Newer(version.Version, check.latest) {
+	current := thisBuild()
+	if !selfupdate.Behind(current, check.latest) {
 		return
 	}
 	fmt.Fprintf(g.stderr, "\n%s leuchtfeuer %s is available (this CLI is %s): run leuchtfeuer update\n",
-		sym("ℹ"), printable(check.latest), printable(version.Version))
+		sym("ℹ"), buildName(check.latest), buildName(current))
 }
 
-// updateCheckWanted: a person runs a command of theirs in a terminal, with a release build.
+// updateCheckWanted: a person runs a command of theirs in a terminal, with a build that is not their own.
 func (g *globalOpts) updateCheckWanted(cmd *cobra.Command) bool {
-	if g.quiet || !selfupdate.IsRelease(version.Version) || !stderrIsTerminal(g.stderr) {
+	if g.quiet || selfupdate.IsLocal(version.Version) || !stderrIsTerminal(g.stderr) {
 		return false
 	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv(EnvNoUpdateCheck))) {
@@ -163,13 +166,13 @@ func loadUpdateState() (updateState, bool) {
 	return st, true
 }
 
-// saveUpdateState remembers the version url reported; failures only cost another check.
-func saveUpdateState(url, latest string) {
+// saveUpdateState remembers the build url reported; failures only cost another check.
+func saveUpdateState(url string, latest selfupdate.Build) {
 	p := updateStatePath()
 	if p == "" {
 		return
 	}
-	b, err := json.Marshal(updateState{URL: url, CheckedAt: time.Now().UTC(), Latest: latest})
+	b, err := json.Marshal(updateState{URL: url, CheckedAt: time.Now().UTC(), Latest: latest.Version, Revision: latest.Short()})
 	if err != nil || os.MkdirAll(filepath.Dir(p), 0o700) != nil {
 		return
 	}

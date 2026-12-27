@@ -359,18 +359,18 @@ func doctorServer(ctx context.Context, c *checker, cfg *config.Config, cfgPath s
 	} else if warning != "" {
 		c.warn("%s", "", warning)
 	}
-	serverVersion, err := checkLeuchtfeuer(ctx, g, url, settings.Token)
+	serverBuild, err := checkLeuchtfeuer(ctx, g, url, settings.Token)
 	if err != nil {
 		c.fail("%s", "check "+urlSource+", proxy settings (HTTPS_PROXY) and the CA bundle (SSL_CERT_FILE)", describeError(err, nil, urlSource).message)
 		return nil
 	}
-	if serverVersion != "" {
-		c.ok("%s is reachable (from %s), version %s", url, settings.URLSource, printable(serverVersion))
+	if serverBuild.Version != "" {
+		c.ok("%s is reachable (from %s), version %s", url, settings.URLSource, buildName(serverBuild))
 	} else {
 		c.ok("%s is reachable (from %s)", url, settings.URLSource)
 	}
-	if selfupdate.Newer(version.Version, serverVersion) {
-		c.warn("this CLI (%s) is older than the server (%s)", "run leuchtfeuer update", version.Version, printable(serverVersion))
+	if current := thisBuild(); selfupdate.Behind(current, serverBuild) {
+		c.warn("this CLI (%s) is not the build the server runs (%s)", "run leuchtfeuer update", buildName(current), buildName(serverBuild))
 	}
 	cl := g.serverClient(url, settings.Token)
 	var server map[string]bool
