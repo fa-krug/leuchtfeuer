@@ -225,6 +225,13 @@ func TestUpdateByRevision(t *testing.T) {
 	if _, errOut, _ = execCLI(t, "version"); strings.Contains(errOut, "is available") {
 		t.Errorf("stderr = %q", errOut)
 	}
+
+	// Uncommitted changes on the server's commit are still not the server's build.
+	target = updateEnv(t, srv.URL, "505152c-dirty")
+	version.Commit = newer
+	if out, _, _ = execCLI(t, "update"); !strings.Contains(out, "development build (505152c-dirty") || readFile(t, target) != "old build" {
+		t.Errorf("out = %q", out)
+	}
 }
 
 func TestUpdateNotice(t *testing.T) {

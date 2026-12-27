@@ -155,10 +155,10 @@ func updateStatus(current, latest selfupdate.Build, server string, check bool) s
 	same, known := selfupdate.SameRevision(current, latest)
 	cmp, ok := selfupdate.Compare(current.Version, latest.Version)
 	switch {
-	case same, ok && cmp == 0:
-		return fmt.Sprintf("leuchtfeuer %s is up to date (the build %s runs)", cur, server)
 	case selfupdate.IsLocal(current.Version):
 		return fmt.Sprintf("this CLI is a development build (%s), %s runs %s: --force installs the server's build", cur, server, lat)
+	case same, ok && cmp == 0:
+		return fmt.Sprintf("leuchtfeuer %s is up to date (the build %s runs)", cur, server)
 	case ok && cmp > 0:
 		return fmt.Sprintf("this CLI (%s) is newer than %s (%s): nothing to update; --force installs the server's build", cur, server, lat)
 	case !known:
