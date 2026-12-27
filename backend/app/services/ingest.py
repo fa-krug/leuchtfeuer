@@ -8,6 +8,7 @@ import hashlib
 import logging
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field, field_validator
@@ -15,10 +16,10 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.canonical import canonical_hash, canonical_json
-from app.core.catalog import DYNAMIC_CATEGORIES, SEVERITIES, catalog_version
+from app.core.catalog import DYNAMIC_CATEGORIES, SEVERITIES, catalog_version, tools_by_id
 from app.core.db import any_of, utcnow
 from app.models import Finding, FindingOccurrence, Package, Repository, Rule, Scan, ScanArtifact, TriageDecision
-from app.models.findings import CLOSED_TRIAGE, REOPENS
+from app.models.findings import CLOSED_TRIAGE, OPEN_STATUSES, REOPENS
 from app.services import audit, occurrences, profiles, sbom
 from app.services.coverage import CoverageData, parse_coverage, parse_junit
 from app.services.gates import evaluate_scan_gates
@@ -106,6 +107,13 @@ class ScanUpload(BaseModel):
     db_versions: dict[str, str] = Field(default_factory=dict)
     full_history_secrets: bool = False
     runs: list[SarifRun] = Field(default_factory=list)
+    inactive_tools: dict[str, Literal["disabled", "no_files"]] = Field(
+        default_factory=dict,
+        max_length=200,
+        description="Tools the repository no longer uses: switched off, or without a file in their languages. A scan"
+        " of the default branch closes their findings. A tool that is enabled but failed or sent no report must not"
+        " be listed. Older CLIs send nothing: their findings stay open",
+    )
     junit: list[TextReport] = Field(default_factory=list)
     coverage: list[CoverageReport] = Field(default_factory=list)
     test_jobs: list[TestJobResult] = Field(
@@ -548,6 +556,47 @@ def restore_triage(db: Session, f: Finding) -> None:
         f.accepted_by = None
 
 
+def close_inactive(db: Session, repo: Repository, scan: Scan, upload: ScanUpload, now: datetime) -> dict[str, int]:
+    """Close the default branch's findings of tools the repository no longer uses: no later scan would. Returns how
+    many per tool.
+
+    Without files to check, everything the tool found is gone. A disabled tool says nothing about the code, so only
+    undecided findings are closed (a triage decision still holds) and the reason keeps that apart from a fix. A tool
+    with a run in this upload (an import under its name, a failed one included) is not inactive."""
+    ran = {r.tool for r in upload.runs}
+    inactive = {t: why for t, why in upload.inactive_tools.items() if t in tools_by_id() and t not in ran}
+    if not inactive:
+        return {}
+    disabled = [t for t, why in inactive.items() if why == "disabled"]
+    closed: dict[str, int] = {}
+    for f in db.scalars(
+        select(Finding).where(
+            Finding.repository_id == repo.id,
+            Finding.on_default_branch.is_(True),
+            Finding.tool.in_(list(inactive)),
+            Finding.category.not_in(DYNAMIC_CATEGORIES),
+            Finding.status != "fixed",
+            Finding.tool.not_in(disabled) | Finding.status.in_(OPEN_STATUSES),
+        )
+    ):
+        f.status = "fixed"
+        f.fixed_at = now
+        f.fixed_scan_id = scan.id
+        f.fixed_reason = "tool_disabled" if f.tool in disabled else "no_files"
+        f.on_default_branch = False
+        closed[f.tool] = closed.get(f.tool, 0) + 1
+    if closed:
+        audit.record(
+            db,
+            "findings.closed_inactive",
+            by=audit.CI,
+            object_type="repository",
+            object_id=repo.id,
+            after={"scan_id": str(scan.id), "tools": {t: inactive[t] for t in sorted(closed)}, "findings": closed},
+        )
+    return closed
+
+
 def ingest(db: Session, repo: Repository, upload: ScanUpload, token_id: Any = None) -> Scan:
     now = utcnow()
     profile, profile_version = profiles.effective(db, repo.project_id)
@@ -626,6 +675,7 @@ def ingest(db: Session, repo: Repository, upload: ScanUpload, token_id: Any = No
             restore_triage(db, f)
             f.fixed_at = None
             f.fixed_scan_id = None
+            f.fixed_reason = None
             audit.record(
                 db,
                 "finding.reopened",
@@ -709,6 +759,7 @@ def ingest(db: Session, repo: Repository, upload: ScanUpload, token_id: Any = No
             f.fixed_scan_id = scan.id
             f.on_default_branch = False
             fixed_count += 1
+    closed_inactive = close_inactive(db, repo, scan, upload, now) if is_default else {}
 
     # --- baseline and new findings ----------------------------------------------------------
     baseline = find_baseline(db, repo, scan)
@@ -905,6 +956,8 @@ def ingest(db: Session, repo: Repository, upload: ScanUpload, token_id: Any = No
         # what this scan reports under a new fingerprint that the baseline had under another: new -> old
         "carried": {fp: old for fp, (old, _legacy) in list(carried.items())[:CARRIED_SUMMARY]},
         "fixed": fixed_count,
+        # closed without a run of their tool, by tool (``Finding.fixed_reason``): not counted as fixed
+        "closed_inactive": closed_inactive,
         "total": len(findings_in_scan),
         "total_open": total_open,
         "suppressed": sum(1 for f in findings_in_scan.values() if f.suppressed),

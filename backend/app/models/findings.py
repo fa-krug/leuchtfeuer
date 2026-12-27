@@ -79,6 +79,9 @@ class Finding(Base):
     last_seen_commit: Mapped[str | None] = mapped_column(String(64), nullable=True)
     fixed_at: Mapped[datetime | None] = mapped_column(nullable=True)
     fixed_scan_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    # Why it is ``fixed`` when no run of its tool showed it gone: ``no_files`` (the repository has no file the
+    # tool checks any more) or ``tool_disabled`` (nobody knows whether the problem is still there).
+    fixed_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
     # Its occurrences were removed a month after it was fixed (services/occurrences.py). It existed from the
     # scan that first saw it until the scan that fixed it (their times): a baseline scan in between still
     # counts it as present, so an old branch never meets it as new.

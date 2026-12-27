@@ -429,6 +429,13 @@ States: `open`, `confirmed`, `false_positive`, `accepted_risk`, `wont_fix` (set 
 (gone from the default branch) and `branch_closed` (only seen on branches that ended), both set by
 Leuchtfeuer.
 
+A scanner that a repository no longer uses cannot show its findings gone, so the next scan of the default
+branch closes them and says why: `fixed (no files)` when the repository has no file left that the scanner
+checks, `fixed (tool disabled)` when it was switched off in `.leuchtfeuer.yml` or the profile. The second is
+not a fix: the problem may still be in the code. Triaged findings of a disabled scanner keep their decision,
+and a finding opens again when the scanner runs again and still reports it. The findings of a scanner that
+failed or sent no report stay open.
+
 Triage lives on the server and records the token's name, the actor and the reason:
 
 ```bash

@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -402,7 +403,18 @@ func rebase(run *sarif.Run, dir string) {
 type Selection struct {
 	Run     []catalog.Tool
 	Skipped map[string]string // tool id → reason
+	// Inactive are the tools this repository no longer uses, with why (InactiveDisabled,
+	// InactiveNoFiles): the server closes their findings, which no later scan would. A tool that
+	// is enabled but failed, is not installed or wrote no report is not among them, nor is any
+	// when --tools narrows the run.
+	Inactive map[string]string
 }
+
+// Why a tool is inactive (Selection.Inactive, ScanRequest.InactiveTools).
+const (
+	InactiveDisabled = "disabled" // switched off in .leuchtfeuer.yml or the server profile
+	InactiveNoFiles  = "no_files" // the repository has no file in the tool's languages
+)
 
 // NonRunner tools are handled outside the runners (reports, imports), in jobs of their own, or are no scanners of
 // `leuchtfeuer run`.
@@ -421,7 +433,7 @@ var NonRunner = map[string]string{
 // > server profile (GET /ci/config) > catalog default. Tools whose languages are not detected are
 // skipped.
 func Select(cat *catalog.Catalog, cfg *config.Config, server map[string]bool, stack *detect.Result, only []string) Selection {
-	sel := Selection{Skipped: map[string]string{}}
+	sel := Selection{Skipped: map[string]string{}, Inactive: map[string]string{}}
 	reg := Registry()
 	explicit := map[string]bool{}
 	for _, id := range only {
@@ -450,16 +462,18 @@ func Select(cat *catalog.Catalog, cfg *config.Config, server map[string]bool, st
 				continue
 			}
 		}
+		langOK := slices.ContainsFunc(t.Languages, stack.Has)
+		if len(only) == 0 && stack.Stats.Files > 0 { // no files at all: a broken checkout says nothing
+			// Without files the flagged code is gone, whether or not the tool is enabled.
+			if !langOK {
+				sel.Inactive[t.ID] = InactiveNoFiles
+			} else if !enabled {
+				sel.Inactive[t.ID] = InactiveDisabled
+			}
+		}
 		if !enabled {
 			sel.Skipped[t.ID] = "disabled"
 			continue
-		}
-		langOK := false
-		for _, l := range t.Languages {
-			if stack.Has(l) {
-				langOK = true
-				break
-			}
 		}
 		if !langOK {
 			sel.Skipped[t.ID] = "no " + strings.Join(t.Languages, "/") + " files detected"

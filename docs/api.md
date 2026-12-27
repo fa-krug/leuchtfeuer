@@ -329,7 +329,7 @@ Used by the CLI with the repository's CI token:
 | `GET /ci/whoami` | token check: project and repository |
 | `GET /ci/config` | the enabled tools and profile version, when `.leuchtfeuer.yml` does not decide; `dependency_holds`: the repository's active holds (`ecosystem`, `name`, `below`, `reason`, `expires_at`); `image_mirror`: the instance's image mirror (empty: none) |
 | `GET /ci/pipeline?system=github\|gitlab` | the standard pipeline of the repository (`dast=true`: with the DAST job) |
-| `POST /ci/scans` | normalized runs, JUnit, coverage, changed lines, test job results, optional source SBOM (gzip allowed). `202 {scan_id, status, url, events, prompt}` |
+| `POST /ci/scans` | normalized runs, JUnit, coverage, changed lines, test job results, optional source SBOM, and `inactive_tools` (`{tool: disabled \| no_files}`, tools the repository no longer uses: a default-branch scan closes their findings, see `fixed_reason` of a finding) (gzip allowed). `202 {scan_id, status, url, events, prompt}` |
 | `GET /ci/scans/{id}` | poll until `done` or `error`: gate results, summary, new findings, raised events, the prompt of a failed gate |
 | `POST /ci/sbom` | an image SBOM (CycloneDX or SPDX) for a release image |
 | `POST /ci/vulnerabilities` | Grype JSON for an SBOM the server has (a scan's or a release image's): `cve_new` |

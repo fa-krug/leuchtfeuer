@@ -124,6 +124,8 @@ type runState struct {
 	generated *normalize.Generated
 	// trigger is what started the pipeline ("" locally).
 	trigger string
+	// inactive are the tools the repository no longer uses (scanners.Selection.Inactive).
+	inactive map[string]string
 }
 
 func runScan(ctx context.Context, g *globalOpts, o *runOpts) error {
@@ -217,6 +219,7 @@ func runScan(ctx context.Context, g *globalOpts, o *runOpts) error {
 		only = []string{"\x00none"}
 	}
 	sel := scanners.Select(cat, cfg, server, st.stack, only)
+	st.inactive = sel.Inactive
 
 	if o.dryRun {
 		printPlan(g, st, sel, o, formats, cfgPath)
@@ -614,6 +617,7 @@ func (st *runState) buildRequest(ctx context.Context, g *globalOpts, changed map
 		DBVersions:         map[string]string{},
 		FullHistorySecrets: false,
 		Runs:               st.runs,
+		InactiveTools:      st.inactive,
 		JUnit:              []upload.FileContent{},
 		Coverage:           []upload.CoverageContent{},
 		ChangedLines:       changed,

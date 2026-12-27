@@ -78,7 +78,7 @@ def test_audit_export_and_facets(admin: Api) -> None:
 
 def test_system_info(admin: Api) -> None:
     info = admin.get("/api/v1/system/info").json()
-    assert info["db"] == "ok" and info["migrations"] == "0007"
+    assert info["db"] == "ok" and info["migrations"] == "0008"
     assert info["worker"]["alive"] is False
 
 

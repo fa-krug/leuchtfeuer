@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fa-krug/leuchtfeuer/cli/internal/api"
 	"github.com/fa-krug/leuchtfeuer/cli/internal/catalog"
 	"github.com/fa-krug/leuchtfeuer/cli/internal/config"
 	"github.com/fa-krug/leuchtfeuer/cli/internal/detect"
@@ -165,6 +166,51 @@ func TestRunUploadExitCodes(t *testing.T) {
 				t.Fatalf("report.json events: %v", rep["events"])
 			}
 		})
+	}
+}
+
+func TestRunUploadsInactiveTools(t *testing.T) {
+	clearCI(t)
+	fakeRuff(t)
+	var got map[string]any
+	srv := fakeServer(t, "passed", &got)
+	t.Setenv("LEUCHTFEUER_URL", srv.URL)
+	t.Setenv("LEUCHTFEUER_TOKEN", "lfci_x")
+	run := func(args ...string) map[string]any {
+		t.Helper()
+		got = nil
+		// Reports are imported: nothing but what the pipeline wrote runs here.
+		args = append([]string{"run", "--dir", fixture(t), "--output-dir", t.TempDir(), "--reports-dir", t.TempDir()}, args...)
+		if stdout, stderr, err := execCLI(t, args...); err != nil {
+			t.Fatalf("%v\n%s\n%s", err, stdout, stderr)
+		}
+		inactive, _ := got["inactive_tools"].(map[string]any)
+		return inactive
+	}
+	inactive := run()
+	if inactive["swiftlint"] != "no_files" {
+		t.Errorf("a repository without Swift files: %v", inactive)
+	}
+	for _, r := range got["runs"].([]any) {
+		if id := r.(map[string]any)["tool"].(string); inactive[id] != nil {
+			t.Errorf("%s ran and is inactive", id)
+		}
+	}
+	if inactive := run("--tools", "ruff"); inactive != nil {
+		t.Errorf("--tools: %v", inactive)
+	}
+}
+
+func TestFindingState(t *testing.T) {
+	why := "tool_disabled"
+	for want, f := range map[string]api.Finding{
+		"open":                  {Status: "open"},
+		"fixed":                 {Status: "fixed"},
+		"fixed (tool disabled)": {Status: "fixed", FixedReason: &why},
+	} {
+		if got := findingState(f); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
 	}
 }
 

@@ -61,8 +61,11 @@ type ScanRequest struct {
 	DBVersions         map[string]string `json:"db_versions"`
 	FullHistorySecrets bool              `json:"full_history_secrets"`
 	Runs               []RunUpload       `json:"runs"`
-	JUnit              []FileContent     `json:"junit"`
-	Coverage           []CoverageContent `json:"coverage"`
+	// InactiveTools are the tools the repository no longer uses and why ("disabled", "no_files"):
+	// the server closes their findings. Failed or missing tools are not among them.
+	InactiveTools map[string]string `json:"inactive_tools,omitempty"`
+	JUnit         []FileContent     `json:"junit"`
+	Coverage      []CoverageContent `json:"coverage"`
 	// TestJobs are the results the Leuchtfeuer test jobs of this pipeline recorded (CI runs only);
 	// the gate fails on a failed one instead of judging reports that never arrived.
 	TestJobs     []TestJob           `json:"test_jobs,omitempty"`

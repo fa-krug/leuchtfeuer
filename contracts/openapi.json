@@ -9862,6 +9862,22 @@
             ],
             "title": "Fixed At"
           },
+          "fixed_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tool_disabled",
+                  "no_files"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Reason",
+            "description": "Why a fixed finding was closed without a run of its tool: the tool was switched off (the problem may still be there), or the repository has no file it checks any more. null: a scan no longer showed it"
+          },
           "occurrences": {
             "items": {
               "$ref": "#/components/schemas/OccurrenceOut"
@@ -10194,6 +10210,22 @@
               }
             ],
             "title": "Fixed At"
+          },
+          "fixed_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tool_disabled",
+                  "no_files"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Reason",
+            "description": "Why a fixed finding was closed without a run of its tool: the tool was switched off (the problem may still be there), or the repository has no file it checks any more. null: a scan no longer showed it"
           }
         },
         "type": "object",
@@ -15820,6 +15852,19 @@
             },
             "title": "Runs",
             "type": "array"
+          },
+          "inactive_tools": {
+            "additionalProperties": {
+              "enum": [
+                "disabled",
+                "no_files"
+              ],
+              "type": "string"
+            },
+            "description": "Tools the repository no longer uses: switched off, or without a file in their languages. A scan of the default branch closes their findings. A tool that is enabled but failed or sent no report must not be listed. Older CLIs send nothing: their findings stay open",
+            "maxProperties": 200,
+            "title": "Inactive Tools",
+            "type": "object"
           },
           "junit": {
             "items": {
