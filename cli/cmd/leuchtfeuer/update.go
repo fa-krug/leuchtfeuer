@@ -24,7 +24,9 @@ var updateProbe func(ctx context.Context, path string) (string, error)
 
 type updateOutput struct {
 	Current         string `json:"current"`
+	CurrentRevision string `json:"current_revision,omitempty"`
 	Latest          string `json:"latest"`
+	LatestRevision  string `json:"latest_revision,omitempty"`
 	Server          string `json:"server"`
 	UpdateAvailable bool   `json:"update_available"`
 	Updated         bool   `json:"updated"`
@@ -43,13 +45,15 @@ token is needed. The download (/api/v1/downloads/cli/<os>/<arch>) is checked aga
 SHA256SUMS and run once before it replaces the file the CLI was started from (symbolic links
 such as lfr are resolved and keep working).
 
-Without --force nothing changes unless the server runs a newer release: an older server, a
-version that is no release (main) or a development build of the CLI are left alone. The server
+Two releases are compared by version: an older server changes nothing. Otherwise the version is
+only a name (a server that follows a branch always says main), so the Git commits the CLI and the
+server were built from decide, and the CLI is updated whenever they differ. A CLI built from a
+working tree is left alone. --force installs the server's build in every case. The server
 serves linux and darwin builds; on Windows install the GitHub release with install.sh.
 
-Commands run in a terminal mention a newer version on their own (checked at most once a day,
+Commands run in a terminal mention a new build on their own (checked at most once a day,
 never in CI or with --quiet; LEUCHTFEUER_NO_UPDATE_CHECK=1 turns it off).`,
-		Example: `  leuchtfeuer update            update when the server runs a newer version
+		Example: `  leuchtfeuer update            update when the server runs a newer build
   leuchtfeuer update --check    only tell whether there is one
   leuchtfeuer update --force    install the server's build whatever its version`,
 		Args: cobra.NoArgs,
@@ -70,17 +74,21 @@ never in CI or with --quiet; LEUCHTFEUER_NO_UPDATE_CHECK=1 turns it off).`,
 			if err != nil {
 				return err
 			}
-			if latest == "" {
+			if latest.Version == "" {
 				return exitWith(ExitError, fmt.Errorf("%s reports no version", s.URL))
 			}
-			current := version.Version
-			out := updateOutput{Current: current, Latest: latest, Server: s.URL, UpdateAvailable: selfupdate.Newer(current, latest)}
+			current := thisBuild()
+			out := updateOutput{
+				Current: current.Version, CurrentRevision: current.Short(),
+				Latest: latest.Version, LatestRevision: latest.Short(),
+				Server: s.URL, UpdateAvailable: selfupdate.Behind(current, latest),
+			}
 			saveUpdateState(s.URL, latest)
 			if check || (!out.UpdateAvailable && !force) {
 				if asJSON {
 					return printJSON(g.stdout, out)
 				}
-				fmt.Fprintln(g.stdout, updateStatus(out, check))
+				fmt.Fprintln(g.stdout, updateStatus(current, latest, s.URL, check))
 				return nil
 			}
 			target, err := updateTarget()
@@ -88,10 +96,10 @@ never in CI or with --quiet; LEUCHTFEUER_NO_UPDATE_CHECK=1 turns it off).`,
 				return exitWith(ExitError, err)
 			}
 			warnPlainHTTP(g, s.URL, "the new CLI travels")
-			g.logf("Downloading leuchtfeuer %s (%s/%s) from %s", printable(latest), runtime.GOOS, runtime.GOARCH, s.URL)
+			g.logf("Downloading leuchtfeuer %s (%s/%s) from %s", buildName(latest), runtime.GOOS, runtime.GOARCH, s.URL)
 			u := &selfupdate.Updater{
 				BaseURL:   s.URL,
-				UserAgent: "leuchtfeuer-cli/" + current,
+				UserAgent: "leuchtfeuer-cli/" + current.Version,
 				GOOS:      runtime.GOOS,
 				GOARCH:    runtime.GOARCH,
 				Probe:     updateProbe,
@@ -103,43 +111,60 @@ never in CI or with --quiet; LEUCHTFEUER_NO_UPDATE_CHECK=1 turns it off).`,
 			if err != nil {
 				return updateErr(err, target, s.URL)
 			}
-			if got != latest && strings.TrimPrefix(got, "v") != strings.TrimPrefix(latest, "v") {
-				g.warnOnce(fmt.Sprintf("the new CLI reports version %s, the server %s", printable(got), printable(latest)))
+			if got != latest.Version && strings.TrimPrefix(got, "v") != strings.TrimPrefix(latest.Version, "v") {
+				g.warnOnce(fmt.Sprintf("the new CLI reports version %s, the server %s", printable(got), printable(latest.Version)))
 			}
 			saveUpdateState(s.URL, latest)
 			out.Updated, out.Path = true, target
 			if asJSON {
 				return printJSON(g.stdout, out)
 			}
-			fmt.Fprintf(g.stdout, "Updated leuchtfeuer %s %s %s (%s)\n", printable(current), sym("→"), printable(got), target)
+			fmt.Fprintf(g.stdout, "Updated leuchtfeuer %s %s %s (%s)\n", buildName(current), sym("→"), buildName(selfupdate.Build{Version: got, Revision: latest.Revision}), target)
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&check, "check", false, "only tell whether the server runs a newer version")
+	cmd.Flags().BoolVar(&check, "check", false, "only tell whether the server runs a newer build")
 	cmd.Flags().BoolVar(&force, "force", false, "install the server's build even when it is not newer")
 	addJSONFlag(cmd, &asJSON)
 	return cmd
 }
 
+// thisBuild identifies the running CLI.
+func thisBuild() selfupdate.Build {
+	return selfupdate.Build{Version: version.Version, Revision: version.Get().Commit}
+}
+
+// buildName is a build safe to print: a release's version, else its version and commit ("main
+// (505152cc74fe)"), as the version alone does not tell two builds apart.
+func buildName(b selfupdate.Build) string {
+	if short := b.Short(); short != "" && !selfupdate.IsRelease(b.Version) {
+		return printable(b.Version) + " (" + short + ")"
+	}
+	return printable(b.Version)
+}
+
 // updateStatus describes where the CLI stands against the server when nothing is installed.
-func updateStatus(o updateOutput, check bool) string {
-	cur, latest := printable(o.Current), printable(o.Latest)
-	if o.UpdateAvailable {
+func updateStatus(current, latest selfupdate.Build, server string, check bool) string {
+	cur, lat := buildName(current), buildName(latest)
+	if selfupdate.Behind(current, latest) {
 		if check {
-			return fmt.Sprintf("leuchtfeuer %s is available (this CLI is %s): run leuchtfeuer update", latest, cur)
+			return fmt.Sprintf("leuchtfeuer %s is available (this CLI is %s): run leuchtfeuer update", lat, cur)
 		}
-		return fmt.Sprintf("leuchtfeuer %s is available (this CLI is %s)", latest, cur)
+		return fmt.Sprintf("leuchtfeuer %s is available (this CLI is %s)", lat, cur)
 	}
-	cmp, ok := selfupdate.Compare(o.Current, o.Latest)
+	same, known := selfupdate.SameRevision(current, latest)
+	cmp, ok := selfupdate.Compare(current.Version, latest.Version)
 	switch {
-	case ok && cmp == 0:
-		return fmt.Sprintf("leuchtfeuer %s is up to date (the version %s runs)", cur, o.Server)
-	case ok && cmp > 0 && selfupdate.IsRelease(o.Current):
-		return fmt.Sprintf("this CLI (%s) is newer than %s (%s): nothing to update; --force installs the server's build", cur, o.Server, latest)
-	case !selfupdate.IsRelease(o.Current):
-		return fmt.Sprintf("this CLI is a development build (%s), %s runs %s: --force installs the server's build", cur, o.Server, latest)
+	case selfupdate.IsLocal(current.Version):
+		return fmt.Sprintf("this CLI is a development build (%s), %s runs %s: --force installs the server's build", cur, server, lat)
+	case same, ok && cmp == 0:
+		return fmt.Sprintf("leuchtfeuer %s is up to date (the build %s runs)", cur, server)
+	case ok && cmp > 0:
+		return fmt.Sprintf("this CLI (%s) is newer than %s (%s): nothing to update; --force installs the server's build", cur, server, lat)
+	case !known:
+		return fmt.Sprintf("cannot tell whether %s (%s) runs another build than this CLI (%s), a commit is missing: --force installs the server's build", server, lat, cur)
 	}
-	return fmt.Sprintf("%s runs %s, which is no release version this CLI (%s) can compare: --force installs it", o.Server, latest, cur)
+	return fmt.Sprintf("%s runs %s, this CLI is %s: --force installs the server's build", server, lat, cur)
 }
 
 // updateErr turns a failed install into an exit error with a hint for the common causes.

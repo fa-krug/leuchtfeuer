@@ -1,16 +1,77 @@
 // Package selfupdate replaces the running CLI with the build its Leuchtfeuer server serves
 // (/api/v1/downloads/cli/<os>/<arch>, checked against /api/v1/downloads/cli/SHA256SUMS), and
 // compares versions to tell whether the server runs a newer one. The server and the CLI it serves
-// come from the same release, so the server's version (GET /api/health) is the one to have.
+// come from the same image, so the server's build (GET /api/health) is the one to have.
 package selfupdate
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 )
 
-// DevVersion is the version of a CLI built without a release version (go build, make cli-build).
+// DevVersion is the version of a CLI built without a release version (go build).
 const DevVersion = "0.0.0-dev"
+
+// Build identifies a build of the CLI or the server.
+type Build struct {
+	// Version is a release (0.5.0) or a name that stays the same from build to build (main).
+	Version string
+	// Revision is the Git commit it was built from ("" when unknown).
+	Revision string
+}
+
+var (
+	commitID = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+	// localVersion is what git describe names a build of a working tree (make cli-build): a commit,
+	// commits after a tag, or uncommitted changes.
+	localVersion = regexp.MustCompile(`^[0-9a-f]{7,40}$|-\d+-g[0-9a-f]{7,40}$|-dirty$`)
+)
+
+// IsLocal reports whether v is the version of a build somebody made from their working tree.
+func IsLocal(v string) bool {
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	return v == "" || v == DevVersion || localVersion.MatchString(v)
+}
+
+// Short is the abbreviated revision, "" when it is unknown.
+func (b Build) Short() string {
+	r := b.commit()
+	return r[:min(len(r), 12)]
+}
+
+// commit is the revision when it is a commit id, else "" (a server built without one says "unknown").
+func (b Build) commit() string {
+	r := strings.ToLower(strings.TrimSpace(b.Revision))
+	if !commitID.MatchString(r) {
+		return ""
+	}
+	return r
+}
+
+// SameRevision reports whether both were built from one commit; known is false when either is unknown.
+func SameRevision(a, b Build) (same, known bool) {
+	x, y := a.commit(), b.commit()
+	if x == "" || y == "" {
+		return false, false
+	}
+	return strings.HasPrefix(x, y) || strings.HasPrefix(y, x), true
+}
+
+// Behind reports whether the CLI should be replaced by the build its server serves. Two releases
+// compare by version. Any other version is only a name (a server that follows a branch reports
+// "main" for every build), so there the commits decide: the server's is the one to have. A local
+// build is never behind: only update --force replaces it.
+func Behind(cli, server Build) bool {
+	if IsLocal(cli.Version) {
+		return false
+	}
+	if IsRelease(cli.Version) && IsRelease(server.Version) {
+		return Newer(cli.Version, server.Version)
+	}
+	same, known := SameRevision(cli, server)
+	return known && !same
+}
 
 type semver struct {
 	core [3]int
@@ -73,8 +134,7 @@ func IsRelease(v string) bool {
 	return ok && strings.TrimPrefix(strings.TrimSpace(v), "v") != DevVersion
 }
 
-// Newer reports whether latest is a newer release than current. A development build or a version
-// that is no semantic version is never behind: only an explicit update replaces it.
+// Newer reports whether latest is a newer release than current; false when either is no release.
 func Newer(current, latest string) bool {
 	if !IsRelease(current) || !IsRelease(latest) {
 		return false

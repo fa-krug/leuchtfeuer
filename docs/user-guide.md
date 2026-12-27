@@ -136,19 +136,21 @@ given).
 `leuchtfeuer update` replaces the CLI with the build its server serves (the server of the people
 commands: `LEUCHTFEUER_URL`, else `url` in the config file; no token needed). It downloads
 `/api/v1/downloads/cli/<os>/<arch>`, checks it against `/api/v1/downloads/cli/SHA256SUMS`, runs it once
-and then renames it over the file the CLI was started from (the `lfr` link keeps working). It changes
-nothing unless the server runs a newer release: `--check` only tells, `--force` installs the server's
-build even over a newer CLI, a development build or a server version like `main`; `--json` prints
-`current`, `latest`, `server`, `update_available`, `updated` and `path`. Without the right to write the
-CLI's directory it says so and names the installer (`--dir ~/.local/bin`); on Windows update with
-`install.sh` from the GitHub release.
+and then renames it over the file the CLI was started from (the `lfr` link keeps working). Two
+releases are compared by version, and an older server changes nothing. A server that follows a branch
+reports the same version (`main`) for every build, so there the Git commits decide: the CLI is updated
+whenever it was built from another commit than the server. A CLI built from a working tree is left alone.
+`--check` only tells, `--force` installs the server's build in every case; `--json` prints `current`,
+`current_revision`, `latest`, `latest_revision`, `server`, `update_available`, `updated` and `path`.
+Without the right to write the CLI's directory it says so and names the installer
+(`--dir ~/.local/bin`); on Windows update with `install.sh` from the GitHub release.
 
-A command you run in a terminal ends with a notice when the server runs a newer release than the CLI:
+A command you run in a terminal ends with a notice when the server runs a newer build than the CLI:
 `ℹ leuchtfeuer 0.5.0 is available (this CLI is 0.4.1): run leuchtfeuer update`. The CLI asks the
 server's `GET /api/health` (without a token, at most once a day per server, remembered in
 `leuchtfeuer/update-check.json` in the user cache directory) while the command runs. Never in CI, when
 stderr is no terminal (agents, pipes), with `--quiet`, for the CI and git hook commands, or with
-`LEUCHTFEUER_NO_UPDATE_CHECK=1`. `leuchtfeuer doctor` shows the server's version as well.
+`LEUCHTFEUER_NO_UPDATE_CHECK=1`. `leuchtfeuer doctor` shows the server's build as well.
 
 You need a user (an admin creates it, with an initial password you change at the first login) and a
 membership in your projects: `viewer` sees a project, triages its findings and closes its problems;
